@@ -34,6 +34,7 @@ namespace UnityRiftCLI.Options
         GodotScene,
         GodotScripts,
         Spine,
+        Doctor,
     }
 
     internal enum AssetGroupOption
@@ -239,7 +240,8 @@ namespace UnityRiftCLI.Options
                     "Godot - Convert materials to Godot 4 scaffolds (.gdshader + .tres) with their textures\n" +
                     "GodotScene - Export the scene as glTF model(s) + a Godot 4 scene (.tscn) that instances them\n" +
                     "GodotScripts - Generate Godot GDScript stubs from MonoBehaviours (class + serialized fields; Mono & IL2CPP)\n" +
-                    "Spine - Detect and export Spine (esotericsoftware) models (skeleton + atlas + texture pages)\n",
+                    "Spine - Detect and export Spine (esotericsoftware) models (skeleton + atlas + texture pages)\n" +
+                    "Doctor - Check which native libraries load and which export formats are available (no input path)\n",
                 optionExample: "Example: \"-m info\"\n",
                 optionHelpGroup: HelpGroups.General
             );
@@ -775,6 +777,9 @@ namespace UnityRiftCLI.Options
                 return;
             }
 
+            // "-m doctor" checks the installation and takes no input path.
+            var isDoctor = args.Select((a, i) => (a, i)).Any(x => (x.a.ToLower() == "-m" || x.a.ToLower() == "--mode") && x.i + 1 < args.Length && args[x.i + 1].ToLower() == "doctor");
+            var firstOptionIndex = 1;
             if (!args[0].StartsWith("-"))
             {
                 foreach (var path in ValueSplitter(args[0]))
@@ -789,6 +794,10 @@ namespace UnityRiftCLI.Options
                     inputPathList.Add(fullPath);
                 }
             }
+            else if (isDoctor)
+            {
+                firstOptionIndex = 0;
+            }
             else
             {
                 Console.WriteLine($"{"Error:".Color(brightRed)} Input path was empty. Specify the input path as the first argument.");
@@ -796,7 +805,7 @@ namespace UnityRiftCLI.Options
             }
 
             var processedArgs = new List<string>();
-            for (var i = 1; i < args.Length; i++)
+            for (var i = firstOptionIndex; i < args.Length; i++)
             {
                 var arg = args[i];
                 if (arg.Contains('='))
@@ -857,6 +866,9 @@ namespace UnityRiftCLI.Options
                     case "dotnet":
                     case ".net":
                         o_workMode.Value = WorkMode.DotNet;
+                        break;
+                    case "doctor":
+                        o_workMode.Value = WorkMode.Doctor;
                         break;
                     case "godot":
                         o_workMode.Value = WorkMode.Godot;

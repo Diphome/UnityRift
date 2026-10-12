@@ -29,6 +29,11 @@ namespace UnityRiftCLI
         {
             var cliLogger = new CLILogger();
             Logger.Default = cliLogger;
+            if (CLIOptions.o_workMode.Value == WorkMode.Doctor)
+            {
+                Environment.ExitCode = Studio.RunDoctor();
+                return;
+            }
             CLIOptions.ShowCurrentOptions();
             // AssetsManager empties CLIOptions.inputPathList while loading; keep a copy for the summary.
             var inputs = new System.Collections.Generic.List<string>(CLIOptions.inputPathList);

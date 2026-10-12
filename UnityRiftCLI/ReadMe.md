@@ -26,7 +26,7 @@ UnityRiftCLI <input path to asset file(s)/folder> [-m, --mode <value>]
 General Options:
   -m, --mode <value>            Specify working mode
                                 <Value: extract | export(default) | exportRaw | dump | info | live2d |
-                                splitObjects | animator | dotnet | il2cpp>
+                                splitObjects | animator | dotnet | doctor>
                                 Extract - Extract(Decompress) asset bundles
                                 Export - Convert and export assets
                                 ExportRaw - Export raw assets
@@ -37,6 +37,7 @@ General Options:
                                 Animator - Export Animator assets (fbx)
                                 DotNet - Browse the game's .NET assemblies
                                 Il2Cpp - Generate Il2CppDumper-compatible Ghidra helpers (script.json, il2cpp.h)
+                                Doctor - Check which native libraries load and which export formats are available (no input path)
                                 Example: "-m info"
 
   -t, --asset-type <value(s)>   Specify asset type(s) to export
@@ -78,6 +79,10 @@ Logger Options:
   --log-output <value>          Specify the log output
                                 <Value: console(default) | file | both>
                                 Example: "--log-output both"
+
+  --summary-json <path>         Write a machine-readable run summary: exported/skipped/failed counts per asset type,
+                                failures grouped by exception (with the failed assets), skip reasons and the exit code.
+                                Example: "--summary-json out/summary.json"
 
 Convert Options:
   --image-format <value>        Specify the format for converting image assets
@@ -200,3 +205,28 @@ Advanced Options:
   --load-all                    (Flag) If specified, Studio will load assets of all types
                                 (Only for Dump, Info and ExportRaw modes)
 ```
+
+### Exit codes and run summary
+
+Every run ends with a `Summary:` line (exported / skipped / failed) followed by one line per kind of failure, grouped by
+exception type, instead of one stack trace per asset (full traces go to the log file, or to the console with
+`--log-level debug`). Skips (file already exists, empty dynamic font textures, nothing to extract) are not failures.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | No asset failed (some may have been skipped) |
+| `2` | Partial failure: some assets failed, the rest was exported |
+| `1` | Fatal error: invalid arguments, nothing could be loaded, missing native library for the requested format, crash |
+
+`--summary-json <path>` writes the same information for scripts: totals and counts per asset type, failures grouped by
+exception and message (with every failed asset's type, name and source file), skip reasons, and the exit code.
+
+### Checking the installation
+
+```
+UnityRiftCLI -m doctor [--summary-json doctor.json]
+```
+
+Lists which native libraries load on this machine (UnityRiftFBXNative, Texture2DDecoderNative, fmod, ooz),
+whether `classdata.tpk` and Cpp2IL (`--il2cpp`) are available, and the export formats that follow. It needs no input path.
+Exit code `0` when everything is available, `2` when something is missing. glTF/GLB model export needs no native library.
