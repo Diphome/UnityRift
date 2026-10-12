@@ -23,7 +23,7 @@ namespace UnityRift
     // which matches glTF's right-handed, Y-up convention, so geometry, bind poses
     // and node transforms are consumed directly. Rotations are stored in the IR as
     // FBX-convention Euler angles (degrees); they are converted back to quaternions
-    // via Fbx.EulerToQuaternion so orientation matches the FBX exporter exactly.
+    // via FbxRotation.EulerToQuaternion so orientation matches the FBX exporter exactly.
     public static class Gltf
     {
         public enum Format
@@ -128,7 +128,7 @@ namespace UnityRift
             nb.Name = UniqueName(frame.Name);
 
             var translation = new NVector3(frame.LocalPosition.X, frame.LocalPosition.Y, frame.LocalPosition.Z);
-            var rotation = ToQuat(Fbx.EulerToQuaternion(frame.LocalRotation));
+            var rotation = ToQuat(FbxRotation.EulerToQuaternion(frame.LocalRotation));
             var scale = new NVector3(frame.LocalScale.X, frame.LocalScale.Y, frame.LocalScale.Z);
             nb.LocalTransform = new AffineTransform(scale, rotation, translation);
 
@@ -347,7 +347,7 @@ namespace UnityRift
                     {
                         var c = node.UseRotation(name);
                         foreach (var kf in track.Rotations)
-                            c.SetPoint(kf.time, ToQuat(Fbx.EulerToQuaternion(kf.value)));
+                            c.SetPoint(kf.time, ToQuat(FbxRotation.EulerToQuaternion(kf.value)));
                     }
                     if (track.Scalings.Count > 0)
                     {

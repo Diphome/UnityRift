@@ -361,7 +361,7 @@ namespace UnityRift
         private static void SetFrame(ImportedFrame frame, Vector3 t, Quaternion q, Vector3 s)
         {
             frame.LocalPosition = new Vector3(-t.X, t.Y, t.Z);
-            frame.LocalRotation = Fbx.QuaternionToEuler(new Quaternion(q.X, -q.Y, -q.Z, q.W));
+            frame.LocalRotation = FbxRotation.QuaternionToEuler(new Quaternion(q.X, -q.Y, -q.Z, q.W));
             frame.LocalScale = s;
         }
 
@@ -963,7 +963,7 @@ namespace UnityRift
                         for (int i = 0; i < numKeys; i++)
                         {
                             var quat = quats[i];
-                            var value = Fbx.QuaternionToEuler(new Quaternion(quat.X, -quat.Y, -quat.Z, quat.W));
+                            var value = FbxRotation.QuaternionToEuler(new Quaternion(quat.X, -quat.Y, -quat.Z, quat.W));
                             track.Rotations.Add(new ImportedKeyframe<Vector3>(times[i], value));
                         }
                     }
@@ -972,7 +972,7 @@ namespace UnityRift
                         var track = iAnim.FindTrack(FixBonePath(animationClip, m_RotationCurve.path));
                         foreach (var m_Curve in m_RotationCurve.curve.m_Curve)
                         {
-                            var value = Fbx.QuaternionToEuler(new Quaternion(m_Curve.value.X, -m_Curve.value.Y, -m_Curve.value.Z, m_Curve.value.W));
+                            var value = FbxRotation.QuaternionToEuler(new Quaternion(m_Curve.value.X, -m_Curve.value.Y, -m_Curve.value.Z, m_Curve.value.W));
                             track.Rotations.Add(new ImportedKeyframe<Vector3>(m_Curve.time, value));
                         }
                     }
@@ -1118,7 +1118,7 @@ namespace UnityRift
                         )));
                         break;
                     case 2:
-                        var value = Fbx.QuaternionToEuler(new Quaternion
+                        var value = FbxRotation.QuaternionToEuler(new Quaternion
                         (
                             data[curveIndex++ + offset],
                             -data[curveIndex++ + offset],
