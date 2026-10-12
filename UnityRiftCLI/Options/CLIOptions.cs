@@ -479,7 +479,7 @@ namespace UnityRiftCLI.Options
                 optionDefaultValue: false,
                 optionName: "--fbx-uvs-as-diffuse",
                 optionDescription: "(Flag) If specified, Studio will export all UVs as Diffuse maps.\n" +
-                    "Сan be useful if you cannot find some UVs after exporting (e.g. in Blender)\n" +
+                    "Can be useful if you cannot find some UVs after exporting (e.g. in Blender)\n" +
                     "(But can also cause some bugs with UVs)",
                 optionExample: "",
                 optionHelpGroup: HelpGroups.FBX
