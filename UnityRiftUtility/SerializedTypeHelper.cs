@@ -11,6 +11,10 @@ namespace UnityRift
             this.version = version;
         }
 
+        // Unity 2020.1 started serializing fields whose type is a generic class/struct (e.g. Pair<string, int>);
+        // before that only generic collections (List<T>) were.
+        public bool SerializesGenericFields => version >= (2020, 1);
+
         public void AddMonoBehaviour(List<TypeTreeNode> nodes, int indent)
         {
             nodes.Add(new TypeTreeNode("MonoBehaviour", "Base", indent, false));

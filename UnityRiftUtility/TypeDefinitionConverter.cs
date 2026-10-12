@@ -153,6 +153,7 @@ namespace UnityRift
                 var fieldType = TypeResolver.Resolve(f.FieldType);
                 return UnitySerializationLogic.IsSupportedCollection(fieldType) ||
                     !fieldType.IsGenericInstance ||
+                    Helper.SerializesGenericFields ||
                     UnitySerializationLogic.ShouldImplementIDeserializable(fieldType.Resolve());
             });
         }

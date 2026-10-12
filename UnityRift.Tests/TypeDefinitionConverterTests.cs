@@ -71,6 +71,44 @@ namespace UnityRift.Tests
         }
 
         [Fact]
+        public void GenericFields_AreSerializedFromUnity2020_1()
+        {
+            var dump = Dump(Convert("UnityRift.Tests.Fixtures.TimelineHelperLike"));
+            Assert.Equal(string.Join(NL,
+                " SInt32 before",
+                " KeyValuePairGeneric`2 pair",
+                "  string key",
+                "   Array Array",
+                "    int size",
+                "    char data",
+                "  float value",
+                " List`1 list",
+                "  Array Array",
+                "   int size",
+                "   KeyValuePairGeneric`2 data",
+                "    SInt32 key",
+                "    string value",
+                "     Array Array",
+                "      int size",
+                "      char data",
+                " Wrapper`1 nested",
+                "  List`1 items",
+                "   Array Array",
+                "    int size",
+                "    string data",
+                "     Array Array",
+                "      int size",
+                "      char data",
+                "  KeyValuePairGeneric`2 pair",
+                "   string key",
+                "    Array Array",
+                "     int size",
+                "     char data",
+                "   SInt32 value",
+                " SInt32 after"), dump);
+        }
+
+        [Fact]
         public void GenericFields_AreSkippedBeforeUnity2020_1()
         {
             var names = Convert("UnityRift.Tests.Fixtures.TimelineHelperLike", "2019.4.12f1").Where(n => n.m_Level == 1).Select(n => n.m_Name);
