@@ -427,21 +427,52 @@ namespace UnityRift
             return NVector2.Zero;
         }
 
-        // Return per-vertex normals, computing smooth normals if the source lacks them.
-        private NVector3[] EnsureNormals(ImportedMesh mesh)
+        // Return unit per-vertex normals. glTF requires every NORMAL to be unit length (SharpGLTF refuses to save
+        // otherwise), but Unity meshes - static-batched/combined chunks and LODs especially - carry zero, NaN or
+        // non-unit normals. Source normals are renormalized; unusable ones (and all of them when the source has none)
+        // are replaced by the smooth normal of the adjacent faces, or +Y on degenerate geometry.
+        internal static NVector3[] EnsureNormals(ImportedMesh mesh)
         {
             var count = mesh.VertexList.Count;
             var normals = new NVector3[count];
+            var valid = new bool[count];
+            var invalid = 0;
 
             if (mesh.hasNormal)
             {
                 for (var i = 0; i < count; i++)
                 {
                     var n = mesh.VertexList[i].Normal;
-                    normals[i] = new NVector3(n.X, n.Y, n.Z);
+                    var v = new NVector3(n.X, n.Y, n.Z);
+                    var len2 = v.LengthSquared();
+                    if (len2 > 1e-12f && !float.IsNaN(len2) && !float.IsInfinity(len2))
+                    {
+                        normals[i] = v / (float)Math.Sqrt(len2);
+                        valid[i] = true;
+                    }
+                    else
+                    {
+                        invalid++;
+                    }
                 }
-                return normals;
+                if (invalid == 0)
+                    return normals;
+                Logger.Debug($"Mesh \"{mesh.Path}\": {invalid} of {count} normals were zero or not finite; replaced by face normals");
             }
+
+            var smooth = SmoothFaceNormals(mesh);
+            for (var i = 0; i < count; i++)
+            {
+                if (!valid[i])
+                    normals[i] = smooth[i];
+            }
+            return normals;
+        }
+
+        private static NVector3[] SmoothFaceNormals(ImportedMesh mesh)
+        {
+            var count = mesh.VertexList.Count;
+            var normals = new NVector3[count];
 
             foreach (var sub in mesh.SubmeshList)
             {
@@ -461,7 +492,8 @@ namespace UnityRift
             }
             for (var i = 0; i < count; i++)
             {
-                normals[i] = normals[i].LengthSquared() > 1e-12f ? NVector3.Normalize(normals[i]) : NVector3.UnitY;
+                var len2 = normals[i].LengthSquared();
+                normals[i] = len2 > 1e-12f && !float.IsInfinity(len2) ? normals[i] / (float)Math.Sqrt(len2) : NVector3.UnitY;
             }
             return normals;
         }
