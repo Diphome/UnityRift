@@ -40,6 +40,10 @@ namespace UnityRiftCLI
                 {
                     Studio.ShowDotNetClasses();
                 }
+                else if (!CheckFbxNative())
+                {
+                    Environment.ExitCode = 1;
+                }
                 else if (Studio.LoadAssets())
                 {
                     Studio.LoadIl2CppAssembliesIfRequested();
@@ -93,6 +97,23 @@ namespace UnityRiftCLI
                 Studio.Clear();
                 cliLogger.LogToFile(LoggerEvent.Verbose, "---Program ended---");
             }
-        }       
+        }
+
+        // FBX output (animator / split-objects modes with --model-format fbx) needs the native FBX library. Check it once,
+        // before loading any asset, instead of failing every model with its own DllNotFoundException stack trace.
+        private static bool CheckFbxNative()
+        {
+            var mode = CLIOptions.o_workMode.Value;
+            if (CLIOptions.o_modelFormat.Value != ModelFormat.Fbx || (mode != WorkMode.Animator && mode != WorkMode.SplitObjects))
+                return true;
+            if (FbxNative.TryLoad(out var error))
+                return true;
+
+            Logger.Error($"FBX export needs the native library '{FbxNative.LibraryName}', which could not be loaded: {error}");
+            Logger.Info("Use \"--model-format glb\" or \"--model-format gltf\" (no native library needed), or build/restore the FBX native " +
+                "(UnityRiftFBXNative.vcxproj, or the prebuilt copy in UnityRiftCLI/Libraries/<rid>). " +
+                "\"-m doctor\" lists which native libraries load.");
+            return false;
+        }
     }
 }
