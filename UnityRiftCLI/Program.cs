@@ -21,6 +21,7 @@ namespace UnityRiftCLI
             {
                 Console.WriteLine();
                 CLIOptions.ShowHelp(showUsageOnly: true);
+                Environment.ExitCode = ExportReport.ExitFatal;
             }
         }
 
@@ -29,6 +30,8 @@ namespace UnityRiftCLI
             var cliLogger = new CLILogger();
             Logger.Default = cliLogger;
             CLIOptions.ShowCurrentOptions();
+            // AssetsManager empties CLIOptions.inputPathList while loading; keep a copy for the summary.
+            var inputs = new System.Collections.Generic.List<string>(CLIOptions.inputPathList);
 
             try
             {
@@ -42,9 +45,13 @@ namespace UnityRiftCLI
                 }
                 else if (!CheckFbxNative())
                 {
-                    Environment.ExitCode = 1;
+                    ExportReport.Fatal($"FBX export needs the native library '{FbxNative.LibraryName}', which could not be loaded");
                 }
-                else if (Studio.LoadAssets())
+                else if (!Studio.LoadAssets())
+                {
+                    ExportReport.Fatal("No Unity file could be loaded from the input path");
+                }
+                else
                 {
                     Studio.LoadIl2CppAssembliesIfRequested();
                     Studio.ParseAssets();
@@ -91,9 +98,26 @@ namespace UnityRiftCLI
             catch (Exception ex)
             {
                 Logger.Error(ex.ToString());
+                ExportReport.Fatal(ex.Message);
             }
             finally
             {
+                // One line per kind of failure instead of having to scrape [Error] lines, plus the exit code policy:
+                // 0 = no asset failed, 2 = some assets failed, 1 = fatal error.
+                ExportReport.PrintSummary();
+                if (!string.IsNullOrEmpty(CLIOptions.o_summaryJson.Value))
+                {
+                    try
+                    {
+                        ExportReport.WriteJson(CLIOptions.o_summaryJson.Value, CLIOptions.o_workMode.Value.ToString().ToLowerInvariant(),
+                            inputs, CLIOptions.o_outputFolder.Value);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error($"Could not write the summary to \"{CLIOptions.o_summaryJson.Value}\": {ex.Message}");
+                    }
+                }
+                Environment.ExitCode = ExportReport.ExitCode;
                 Studio.Clear();
                 cliLogger.LogToFile(LoggerEvent.Verbose, "---Program ended---");
             }

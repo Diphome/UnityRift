@@ -823,12 +823,17 @@ namespace UnityRiftCLI
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error($"{asset.SourceFile.originalPath ?? asset.SourceFile.fullName}: [{$"{asset.Type}: {asset.Text}".Color(Ansi.BrightRed)}] : Export error\n{ex}");
+                    ExportReport.LogFailure(asset, ex);
                 }
 
                 if (isExported)
                 {
                     exportedCount++;
+                    ExportReport.Exported(asset);
+                }
+                else
+                {
+                    ExportReport.Skipped(asset, "not extractable");
                 }
                 Console.Write($"Exported [{exportedCount}/{toExportCount}]\r");
                 // Drop the on-demand parsed payload so a full export stays flat in memory.
@@ -845,13 +850,18 @@ namespace UnityRiftCLI
                     if (ParallelExporter.ParallelExportConvertFile(asset, exportPath, out var debugLog))
                     {
                         Interlocked.Increment(ref exportedCount);
+                        ExportReport.Exported(asset);
                         Logger.Debug(debugLog);
                         Console.Write($"Exported [{exportedCount}/{toExportCount}]\r");
+                    }
+                    else
+                    {
+                        ExportReport.Skipped(asset, "not extractable");
                     }
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error($"{asset.SourceFile.originalPath ?? asset.SourceFile.fullName}: [{$"{asset.Type}: {asset.Text}".Color(Ansi.BrightRed)}] : Export error\n{ex}");
+                    ExportReport.LogFailure(asset, ex);
                 }
             });
             ParallelExporter.ClearHash();
@@ -1003,15 +1013,17 @@ namespace UnityRiftCLI
                     //导出FBX
                     Logger.Info($"Exporting {filename}.fbx");
                     Progress.Report(k, exportableCount);
+                    var reportItem = new AssetItem(gameObject) { Text = gameObject.m_Name };
                     try
                     {
                         ExportGameObject(gameObject, targetPath);
                         Logger.Debug($"{gameObject.type} \"{filename}\" saved to \"{targetPath}\"");
                         exportedCount++;
+                        ExportReport.Exported(reportItem);
                     }
                     catch (Exception ex)
                     {
-                        Logger.Error($"Export GameObject:{gameObject.m_Name} error", ex);
+                        ExportReport.LogFailure(reportItem, ex);
                     }
                     k++;
                 }
@@ -1074,11 +1086,16 @@ namespace UnityRiftCLI
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error($"{asset.SourceFile.originalPath ?? asset.SourceFile.fullName}: [{$"{asset.Type}: {asset.Text}".Color(Ansi.BrightRed)}] : Export error\n{ex}");
+                    ExportReport.LogFailure(asset, ex);
                 }
                 if (isExported)
                 {
                     exportedCount++;
+                    ExportReport.Exported(asset);
+                }
+                else
+                {
+                    ExportReport.Skipped(asset, "not extractable");
                 }
             }
             var status = exportedCount > 0

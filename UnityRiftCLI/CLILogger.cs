@@ -120,6 +120,18 @@ namespace UnityRiftCLI
             });
         }
 
+        // Detail that would flood the console (stack traces): always kept in the log file when one is written, shown on
+        // the console only at debug level.
+        public void LogDetail(string message)
+        {
+            if (string.IsNullOrEmpty(message))
+                return;
+            if (logMinLevel <= LoggerEvent.Debug)
+                Log(LoggerEvent.Debug, message, ignoreLevel: false);
+            else
+                LogToFile(LoggerEvent.Debug, message);
+        }
+
         public void Log(LoggerEvent logMsgLevel, string message, bool ignoreLevel)
         {
             if ((logMsgLevel < logMinLevel && !ignoreLevel) || string.IsNullOrEmpty(message))

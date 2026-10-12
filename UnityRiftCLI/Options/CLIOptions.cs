@@ -112,6 +112,7 @@ namespace UnityRiftCLI.Options
         //logger
         public static Option<LoggerEvent> o_logLevel;
         public static Option<LogOutputMode> o_logOutput;
+        public static Option<string> o_summaryJson;
         //convert
         public static bool convertTexture;
         public static Option<ImageFormat> o_imageFormat;
@@ -327,6 +328,16 @@ namespace UnityRiftCLI.Options
                 optionDescription: "Specify the log output\n" +
                     "<Value: console(default) | file | both>\n",
                 optionExample: "Example: \"--log-output both\"",
+                optionHelpGroup: HelpGroups.Logger
+            );
+            o_summaryJson = new GroupedOption<string>
+            (
+                optionDefaultValue: "",
+                optionName: "--summary-json <path>",
+                optionDescription: "Write a machine-readable run summary: exported/skipped/failed counts per asset type,\n" +
+                    "failures grouped by exception (with the failed assets), skip reasons and the exit code.\n" +
+                    "Exit codes: 0 = no asset failed, 2 = some assets failed, 1 = fatal error.\n",
+                optionExample: "Example: \"--summary-json out/summary.json\"\n",
                 optionHelpGroup: HelpGroups.Logger
             );
             #endregion
@@ -1224,6 +1235,9 @@ namespace UnityRiftCLI.Options
                                     ShowOptionDescription(o_logLevel);
                                     return;
                             }
+                            break;
+                        case "--summary-json":
+                            o_summaryJson.Value = value;
                             break;
                         case "--log-output":
                             switch (value.ToLower())

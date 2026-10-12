@@ -167,16 +167,21 @@ const typeTreeDbProp = {
   },
 };
 
+// CLI exit codes: 0 = no asset failed, 2 = some assets failed (the rest was exported; see the "Summary:" lines),
+// 1 = fatal error. A partial export is still a usable result, so only 1 (and timeouts) are reported as tool errors.
+const EXIT_PARTIAL = 2;
+
 function resultText(r) {
   if (!r.ok) return { content: [{ type: "text", text: `ERROR: ${r.error}` }], isError: true };
+  const partial = r.exitCode === EXIT_PARTIAL ? " (partial: some assets failed, see Summary)" : "";
   const header =
     `$ ${r.invocation}\n` +
-    `exit=${r.exitCode}${r.timedOut ? " (TIMED OUT, killed)" : ""} ` +
+    `exit=${r.exitCode}${partial}${r.timedOut ? " (TIMED OUT, killed)" : ""} ` +
     `elapsed=${(r.elapsedMs / 1000).toFixed(1)}s\n` +
     "----- output -----\n";
   return {
     content: [{ type: "text", text: header + (r.output || "(no output)") }],
-    isError: r.timedOut || r.exitCode !== 0,
+    isError: r.timedOut || (r.exitCode !== 0 && r.exitCode !== EXIT_PARTIAL),
   };
 }
 

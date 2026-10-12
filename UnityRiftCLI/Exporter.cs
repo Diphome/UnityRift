@@ -42,7 +42,8 @@ namespace UnityRiftCLI
                     return true;
                 }
             }
-            Logger.Error($"{mode} error. File \"{fullPath.Color(ColorConsole.BrightRed)}\" already exist");
+            Logger.Warning($"{mode}: file \"{fullPath.Color(ColorConsole.BrightYellow)}\" already exists, skipped (use -r to overwrite)");
+            ExportReport.Skipped(item, "file already exists (use -r to overwrite)");
             return false;
         }
 

@@ -48,7 +48,8 @@ namespace UnityRiftCLI
                 var image = m_Texture2D.ConvertToImage(flip: true);
                 if (image == null)
                 {
-                    Logger.Error($"{debugLog}Export error. Failed to convert texture \"{m_Texture2D.m_Name}\" into image");
+                    Logger.Error($"{debugLog}Export error. Failed to convert texture \"{m_Texture2D.m_Name}\" ({m_Texture2D.m_TextureFormat}) into image");
+                    ExportReport.Failed(item, $"Failed to convert texture ({m_Texture2D.m_TextureFormat}) into image", "TextureConversionError");
                     return false;
                 }
                 using (image)
@@ -106,6 +107,7 @@ namespace UnityRiftCLI
                 if (dataLen <= 0)
                 {
                     Logger.Error($"Export error. \"{item.Text}\": AudioData was not found");
+                    ExportReport.Failed(item, "AudioData was not found", "AudioDataMissing");
                     return false;
                 }
                 var converter = new AudioClipConverter(m_AudioClip);
@@ -126,6 +128,7 @@ namespace UnityRiftCLI
                     if (buffer == null)
                     {
                         Logger.Error($"{debugLog}Export error. \"{item.Text}\": Failed to convert fmod audio to Wav");
+                        ExportReport.Failed(item, "Failed to convert fmod audio to Wav", "AudioConversionError");
                         return false;
                     }
                     File.WriteAllBytes(exportFullPath, buffer);
@@ -210,7 +213,8 @@ namespace UnityRiftCLI
                     return true;
                 }
             }
-            Logger.Error($"Export error. File \"{fullPath.Color(ColorConsole.BrightRed)}\" already exist");
+            Logger.Warning($"File \"{fullPath.Color(ColorConsole.BrightYellow)}\" already exists, skipped (use -r to overwrite)");
+            ExportReport.Skipped(item, "file already exists (use -r to overwrite)");
             return false;
         }
 
