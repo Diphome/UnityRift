@@ -346,8 +346,19 @@ namespace UnityRift
                     if (track.Rotations.Count > 0)
                     {
                         var c = node.UseRotation(name);
+                        var prev = NQuaternion.Identity;
+                        var first = true;
                         foreach (var kf in track.Rotations)
-                            c.SetPoint(kf.time, ToQuat(FbxRotation.EulerToQuaternion(kf.value)));
+                        {
+                            var q = ToQuat(FbxRotation.EulerToQuaternion(kf.value));
+                            // q and -q are the same rotation; keep consecutive keys in one hemisphere so engines that
+                            // interpolate component-wise don't spin the long way round between them.
+                            if (!first && NQuaternion.Dot(prev, q) < 0)
+                                q = NQuaternion.Negate(q);
+                            c.SetPoint(kf.time, q);
+                            prev = q;
+                            first = false;
+                        }
                     }
                     if (track.Scalings.Count > 0)
                     {
