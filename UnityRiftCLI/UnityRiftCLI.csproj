@@ -29,12 +29,14 @@
     <!-- Use local compiled win-x64 Texture2DDecoder libs, because libs from Kyaru.Texture2DDecoder.Windows were compiled with /MD flag -->
 
     <!-- The C++ natives are only present after building their vcxproj (MSVC + FBX SDK). $(SolutionDir) is
-         unset when building this project on its own, so fall back to the repo root. Their copies are skipped
-         when the DLL hasn't been built, so the bundled libs (fmod, ooz) are still copied. -->
+         unset when building this project on its own, so fall back to the repo root. A local build of
+         UnityRiftFBXNative wins; otherwise the prebuilt Libraries\win-x64 copy (static CRT) is used. Missing
+         natives are skipped, so the bundled libs (fmod, ooz) are always copied. -->
     <PropertyGroup>
         <NativeRootDir Condition=" '$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*' ">$(SolutionDir)</NativeRootDir>
         <NativeRootDir Condition=" '$(NativeRootDir)' == '' ">$(MSBuildProjectDirectory)\..\</NativeRootDir>
         <FbxNativeWin64>$(NativeRootDir)UnityRiftFBXNative\bin\x64\$(Configuration)\UnityRiftFBXNative.dll</FbxNativeWin64>
+        <FbxNativeWin64 Condition="!Exists('$(FbxNativeWin64)')">$(ProjectDir)Libraries\win-x64\UnityRiftFBXNative.dll</FbxNativeWin64>
         <Texture2DNativeWin64>$(NativeRootDir)Texture2DDecoderNative\bin\x64\$(Configuration)\Texture2DDecoderNative.dll</Texture2DNativeWin64>
     </PropertyGroup>
 
