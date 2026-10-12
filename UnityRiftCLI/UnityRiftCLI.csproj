@@ -28,10 +28,21 @@
     
     <!-- Use local compiled win-x64 Texture2DDecoder libs, because libs from Kyaru.Texture2DDecoder.Windows were compiled with /MD flag -->
 
+    <!-- The C++ natives are only present after building their vcxproj (MSVC + FBX SDK). $(SolutionDir) is
+         unset when building this project on its own, so fall back to the repo root. Their copies are skipped
+         when the DLL hasn't been built, so the bundled libs (fmod, ooz) are still copied. -->
+    <PropertyGroup>
+        <NativeRootDir Condition=" '$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*' ">$(SolutionDir)</NativeRootDir>
+        <NativeRootDir Condition=" '$(NativeRootDir)' == '' ">$(MSBuildProjectDirectory)\..\</NativeRootDir>
+        <FbxNativeWin64>$(NativeRootDir)UnityRiftFBXNative\bin\x64\$(Configuration)\UnityRiftFBXNative.dll</FbxNativeWin64>
+        <Texture2DNativeWin64>$(NativeRootDir)Texture2DDecoderNative\bin\x64\$(Configuration)\Texture2DDecoderNative.dll</Texture2DNativeWin64>
+    </PropertyGroup>
+
     <Target Name="CopyExtraFilesPortable" AfterTargets="AfterBuild" Condition=" '$(RuntimeIdentifier)' == '' ">
         <Message Text="Copying windows extra files for $(TargetFramework)... " Importance="high" />
-        <Copy SourceFiles="$(SolutionDir)UnityRiftFBXNative\bin\x64\$(Configuration)\UnityRiftFBXNative.dll" DestinationFolder="$(TargetDir)runtimes\win-x64\native" ContinueOnError="false" />
-        <Copy SourceFiles="$(SolutionDir)Texture2DDecoderNative\bin\x64\$(Configuration)\Texture2DDecoderNative.dll" DestinationFolder="$(TargetDir)runtimes\win-x64\native" ContinueOnError="false" />
+        <Copy SourceFiles="$(FbxNativeWin64)" DestinationFolder="$(TargetDir)runtimes\win-x64\native" Condition="Exists('$(FbxNativeWin64)')" ContinueOnError="false" />
+        <Copy SourceFiles="$(Texture2DNativeWin64)" DestinationFolder="$(TargetDir)runtimes\win-x64\native" Condition="Exists('$(Texture2DNativeWin64)')" ContinueOnError="false" />
+        <Warning Text="UnityRiftFBXNative.dll not built ($(FbxNativeWin64)); FBX export will be unavailable." Condition="!Exists('$(FbxNativeWin64)')" />
         <Copy SourceFiles="$(ProjectDir)Libraries\win-x64\fmod.dll" DestinationFolder="$(TargetDir)runtimes\win-x64\native" ContinueOnError="false" />
         <Copy SourceFiles="$(ProjectDir)Libraries\win-x64\ooz.dll" DestinationFolder="$(TargetDir)runtimes\win-x64\native" ContinueOnError="false" />
     </Target>
@@ -60,8 +71,8 @@
     The dll is cross-platform while the executable isn't -->
     <Target Name="PublishExtraFilesPortable" AfterTargets="Publish" Condition=" '$(RuntimeIdentifier)' == '' ">
         <Message Text="Publishing windows extra files for Portable build ($(TargetFramework))... " Importance="high" />
-        <Copy SourceFiles="$(TargetDir)runtimes\win-x64\native\UnityRiftFBXNative.dll" DestinationFolder="$(PublishDir)runtimes\win-x64\native" ContinueOnError="false" />
-        <Copy SourceFiles="$(TargetDir)runtimes\win-x64\native\Texture2DDecoderNative.dll" DestinationFolder="$(PublishDir)runtimes\win-x64\native" ContinueOnError="false" />
+        <Copy SourceFiles="$(TargetDir)runtimes\win-x64\native\UnityRiftFBXNative.dll" DestinationFolder="$(PublishDir)runtimes\win-x64\native" Condition="Exists('$(TargetDir)runtimes\win-x64\native\UnityRiftFBXNative.dll')" ContinueOnError="false" />
+        <Copy SourceFiles="$(TargetDir)runtimes\win-x64\native\Texture2DDecoderNative.dll" DestinationFolder="$(PublishDir)runtimes\win-x64\native" Condition="Exists('$(TargetDir)runtimes\win-x64\native\Texture2DDecoderNative.dll')" ContinueOnError="false" />
         <Copy SourceFiles="$(TargetDir)runtimes\win-x64\native\fmod.dll" DestinationFolder="$(PublishDir)runtimes\win-x64\native" ContinueOnError="false" />
         <Copy SourceFiles="$(TargetDir)runtimes\win-x64\native\ooz.dll" DestinationFolder="$(PublishDir)runtimes\win-x64\native" ContinueOnError="false" />
     </Target>
@@ -88,16 +99,17 @@
 
     <Target Name="CopyExtraFilesWin64" AfterTargets="AfterBuild" Condition=" '$(RuntimeIdentifier)' == 'win-x64' ">
         <Message Text="Copying extra files for $(RuntimeIdentifier)($(TargetFramework))... " Importance="high" />
-        <Copy SourceFiles="$(SolutionDir)UnityRiftFBXNative\bin\x64\$(Configuration)\UnityRiftFBXNative.dll" DestinationFolder="$(TargetDir)" ContinueOnError="false" />
-        <Copy SourceFiles="$(SolutionDir)Texture2DDecoderNative\bin\x64\$(Configuration)\Texture2DDecoderNative.dll" DestinationFolder="$(TargetDir)" ContinueOnError="false" />
+        <Copy SourceFiles="$(FbxNativeWin64)" DestinationFolder="$(TargetDir)" Condition="Exists('$(FbxNativeWin64)')" ContinueOnError="false" />
+        <Copy SourceFiles="$(Texture2DNativeWin64)" DestinationFolder="$(TargetDir)" Condition="Exists('$(Texture2DNativeWin64)')" ContinueOnError="false" />
+        <Warning Text="UnityRiftFBXNative.dll not built ($(FbxNativeWin64)); FBX export will be unavailable." Condition="!Exists('$(FbxNativeWin64)')" />
         <Copy SourceFiles="$(ProjectDir)Libraries\win-x64\fmod.dll" DestinationFolder="$(TargetDir)" ContinueOnError="false" />
         <Copy SourceFiles="$(ProjectDir)Libraries\win-x64\ooz.dll" DestinationFolder="$(TargetDir)" ContinueOnError="false" />
     </Target>
 
     <Target Name="PublishExtraFilesWin" AfterTargets="Publish" Condition=" $(RuntimeIdentifier.Contains('win-x')) ">
         <Message Text="Publishing extra files for $(RuntimeIdentifier)($(TargetFramework))... " Importance="high" />
-        <Copy SourceFiles="$(TargetDir)\UnityRiftFBXNative.dll" DestinationFolder="$(PublishDir)" ContinueOnError="false" />
-        <Copy SourceFiles="$(TargetDir)\Texture2DDecoderNative.dll" DestinationFolder="$(PublishDir)" ContinueOnError="false" />
+        <Copy SourceFiles="$(TargetDir)\UnityRiftFBXNative.dll" DestinationFolder="$(PublishDir)" Condition="Exists('$(TargetDir)\UnityRiftFBXNative.dll')" ContinueOnError="false" />
+        <Copy SourceFiles="$(TargetDir)\Texture2DDecoderNative.dll" DestinationFolder="$(PublishDir)" Condition="Exists('$(TargetDir)\Texture2DDecoderNative.dll')" ContinueOnError="false" />
         <Copy SourceFiles="$(TargetDir)\fmod.dll" DestinationFolder="$(PublishDir)" ContinueOnError="false" />
         <Copy SourceFiles="$(TargetDir)\ooz.dll" DestinationFolder="$(PublishDir)" ContinueOnError="false" />
     </Target>
