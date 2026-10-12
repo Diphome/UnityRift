@@ -14,4 +14,8 @@
     <ProjectReference Include="..\UnityRift\UnityRift.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityRift.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -42,13 +42,22 @@ namespace UnityRift.FbxInterop
 
         private void Dispose(bool disposing)
         {
+            if (IsDisposed)
+            {
+                return;
+            }
             IsDisposed = true;
 
-            _frameToNode.Clear();
-            _createdMaterials.Clear();
-            _createdTextures.Clear();
+            // The constructor may have thrown (e.g. DllNotFoundException from AsFbxCreateContext), leaving the fields
+            // unset; the finalizer still runs then, and an exception there would kill the whole process.
+            _frameToNode?.Clear();
+            _createdMaterials?.Clear();
+            _createdTextures?.Clear();
 
-            AsFbxDisposeContext(ref _pContext);
+            if (_pContext != IntPtr.Zero)
+            {
+                AsFbxDisposeContext(ref _pContext);
+            }
         }
 
         private void EnsureNotDisposed()
