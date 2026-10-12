@@ -43,4 +43,8 @@
         <ProjectReference Include="..\Texture2DDecoderWrapper\Texture2DDecoderWrapper.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="UnityRift.Tests" />
+    </ItemGroup>
+
 </Project>

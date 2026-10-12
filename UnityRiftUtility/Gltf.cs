@@ -172,11 +172,18 @@ namespace UnityRift
                 if (im.Name == null || _materialByName.ContainsKey(im.Name))
                     continue;
 
+                var color = SplitHdrColor(im.Diffuse.R, im.Diffuse.G, im.Diffuse.B, im.Diffuse.A);
+                if (color.Adjusted)
+                    Logger.Warning($"Material \"{im.Name}\": base color ({im.Diffuse.R}, {im.Diffuse.G}, {im.Diffuse.B}, {im.Diffuse.A}) " +
+                        "is outside glTF's [0, 1]; normalized, with the HDR excess moved to emission");
+
                 var mb = new MaterialBuilder(Safe(im.Name))
                     .WithMetallicRoughnessShader()
-                    .WithBaseColor(new NVector4(im.Diffuse.R, im.Diffuse.G, im.Diffuse.B, im.Diffuse.A))
+                    .WithBaseColor(color.BaseColor)
                     .WithMetallicRoughness(0f, 1f)
                     .WithDoubleSide(true);
+                if (color.EmissiveStrength > 0)
+                    mb.WithEmissive(color.Emissive, color.EmissiveStrength);
 
                 if (im.Textures != null)
                 {
@@ -193,6 +200,45 @@ namespace UnityRift
 
                 _materialByName[im.Name] = mb;
             }
+        }
+
+        internal readonly struct HdrColorSplit
+        {
+            public HdrColorSplit(NVector4 baseColor, NVector3 emissive, float emissiveStrength, bool adjusted)
+            {
+                BaseColor = baseColor;
+                Emissive = emissive;
+                EmissiveStrength = emissiveStrength;
+                Adjusted = adjusted;
+            }
+
+            public NVector4 BaseColor { get; }
+            public NVector3 Emissive { get; }
+            public float EmissiveStrength { get; }
+            public bool Adjusted { get; }
+        }
+
+        // Unity _Color/_BaseColor is HDR (often > 1, emissive intensity baked into the tint), but glTF requires
+        // baseColorFactor in [0, 1] and refuses to save otherwise. Keep the hue by dividing by the brightest channel and
+        // move the excess into emission (emissiveFactor = that hue, KHR_materials_emissive_strength = max - 1).
+        internal static HdrColorSplit SplitHdrColor(float r, float g, float b, float a)
+        {
+            static float Finite(float v, float fallback) => float.IsNaN(v) || float.IsInfinity(v) ? fallback : v;
+
+            var adjusted = false;
+            var cr = Math.Max(0f, Finite(r, 0f));
+            var cg = Math.Max(0f, Finite(g, 0f));
+            var cb = Math.Max(0f, Finite(b, 0f));
+            var ca = Math.Min(1f, Math.Max(0f, Finite(a, 1f)));
+            if (cr != r || cg != g || cb != b || ca != a)
+                adjusted = true;
+
+            var max = Math.Max(cr, Math.Max(cg, cb));
+            if (max <= 1f)
+                return new HdrColorSplit(new NVector4(cr, cg, cb, ca), NVector3.Zero, 0f, adjusted);
+
+            var hue = new NVector3(Math.Min(1f, cr / max), Math.Min(1f, cg / max), Math.Min(1f, cb / max));
+            return new HdrColorSplit(new NVector4(hue, ca), hue, max - 1f, true);
         }
 
         private MaterialBuilder ResolveMaterial(string name)
