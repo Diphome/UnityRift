@@ -304,6 +304,7 @@ namespace UnityRift
             }
             var used = new HashSet<NodeBuilder>();
             var joints = new List<(NodeBuilder, NMatrix4x4)>(mesh.BoneList.Count);
+            var invalidBinds = 0;
             for (var i = 0; i < mesh.BoneList.Count; i++)
             {
                 var bone = mesh.BoneList[i];
@@ -314,8 +315,13 @@ namespace UnityRift
                     node.Name = UniqueName("joint");
                 }
                 used.Add(node);
-                joints.Add((node, ToNumerics(bone.Matrix)));
+                var bindPose = ToNumerics(bone.Matrix);
+                if (!IsValidInverseBind(bindPose))
+                    invalidBinds++;
+                joints.Add((node, InverseBindMatrix(bindPose, node)));
             }
+            if (invalidBinds > 0)
+                Logger.Debug($"Mesh \"{mesh.Path}\": {invalidBinds} invalid bind pose(s) replaced by the rest pose");
 
             var mb = new MeshBuilder<MaterialBuilder, VertexPositionNormal, VertexTexture1, VertexJoints4>(Safe(mesh.Path));
 
@@ -496,6 +502,45 @@ namespace UnityRift
                 normals[i] = len2 > 1e-12f && !float.IsInfinity(len2) ? normals[i] / (float)Math.Sqrt(len2) : NVector3.UnitY;
             }
             return normals;
+        }
+
+        // glTF needs every inverse bind matrix to be a finite, invertible affine transform, and SharpGLTF refuses the whole
+        // skin otherwise ("Invalid Matrix. Fail: NonZero"). Unity leaves the bind pose of unused bones zeroed. Such a
+        // bone gets the inverse of its rest-pose world transform (what the bind pose would be had it been captured
+        // now), or identity if even that is degenerate (e.g. a bone scaled to 0 to hide a part).
+        internal static NMatrix4x4 InverseBindMatrix(NMatrix4x4 bindPose, NodeBuilder joint)
+        {
+            if (IsValidInverseBind(bindPose))
+                return bindPose;
+            if (joint != null && NMatrix4x4.Invert(RestPoseWorld(joint), out var fromRestPose) && IsValidInverseBind(fromRestPose))
+                return fromRestPose;
+            return NMatrix4x4.Identity;
+        }
+
+        // NodeBuilder.WorldMatrix throws when a local transform in the chain is not invertible (zero scale); compose it
+        // here instead and let the caller judge the result.
+        private static NMatrix4x4 RestPoseWorld(NodeBuilder node)
+        {
+            var world = node.LocalMatrix;
+            for (var parent = node.Parent; parent != null; parent = parent.Parent)
+                world *= parent.LocalMatrix;
+            return world;
+        }
+
+        internal static bool IsValidInverseBind(NMatrix4x4 m)
+        {
+            float[] cells =
+            {
+                m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24,
+                m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44,
+            };
+            if (cells.Any(c => float.IsNaN(c) || float.IsInfinity(c)))
+                return false;
+            const float eps = 1e-4f;
+            if (Math.Abs(m.M14) > eps || Math.Abs(m.M24) > eps || Math.Abs(m.M34) > eps || Math.Abs(m.M44 - 1f) > eps)
+                return false;
+            var det = m.GetDeterminant();
+            return Math.Abs(det) > 1e-12f && NMatrix4x4.Invert(m, out _);
         }
 
         private static NQuaternion ToQuat(Quaternion q) => new NQuaternion(q.X, q.Y, q.Z, q.W);

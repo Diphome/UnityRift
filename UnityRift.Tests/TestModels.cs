@@ -57,6 +57,26 @@ namespace UnityRift.Tests
             return model;
         }
 
+        // The quad skinned to two bones (Root, Root/Quad) with the given bind poses (row-major, 16 floats each).
+        public static TestModel SkinnedQuad(float[] rootBindPose, float[] quadBindPose)
+        {
+            var model = Quad(null);
+            var mesh = model.MeshList[0];
+            mesh.BoneList = new List<ImportedBone>
+            {
+                new ImportedBone { Path = "Root", Matrix = new Matrix4x4(rootBindPose) },
+                new ImportedBone { Path = "Root/Quad", Matrix = new Matrix4x4(quadBindPose) },
+            };
+            foreach (var v in mesh.VertexList)
+            {
+                v.BoneIndices = new[] { 1, 0, 0, 0 };
+                v.Weights = new[] { 1f, 0f, 0f, 0f };
+            }
+            return model;
+        }
+
+        public static readonly float[] Identity = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+
         public static ImportedMaterial Material(string name, Color diffuse) => new ImportedMaterial
         {
             Name = name,
