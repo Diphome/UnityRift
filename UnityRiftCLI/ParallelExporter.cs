@@ -16,6 +16,15 @@ namespace UnityRiftCLI
         {
             debugLog = "";
             var m_Texture2D = (Texture2D)item.Asset;
+            if (m_Texture2D.m_Width <= 0 || m_Texture2D.m_Height <= 0 || m_Texture2D.image_data == null || m_Texture2D.image_data.Size <= 0)
+            {
+                var reason = m_Texture2D.m_Name == "Font Texture"
+                    ? "dynamic font texture, nothing to export (filled at runtime)"
+                    : "empty texture (no pixel data)";
+                Logger.Info($"{item.TypeString} \"{m_Texture2D.m_Name}\": {reason}");
+                ExportReport.Skipped(item, reason);
+                return false;
+            }
             if (CLIOptions.convertTexture)
             {
                 var type = CLIOptions.o_imageFormat.Value;
