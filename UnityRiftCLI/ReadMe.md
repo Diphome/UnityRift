@@ -68,6 +68,13 @@ General Options:
                                 PathID - Asset file names will look like "pathID.extension"
                                 Example: "-f assetName_pathID"
 
+  --name-suffix <value>         Specify how assets that share a name in the same output folder are told apart
+                                <Value: index(default) | pathid>
+                                Index - The first keeps its name, the others get "_#<load index>" (changes when other assets change)
+                                PathID - All of them get " #<PathID>": the same object keeps the same file name across
+                                re-extractions and versions of the game, so exports can be merged file by file
+                                Example: "--name-suffix pathid"
+
   -o, --output <path>           Specify path to the output folder
                                 If path isn't specified, 'ASExport' folder will be created in the program's work folder
 
@@ -154,6 +161,9 @@ FBX Options:
                                 (But can also cause some bugs with UVs)
   --fbx-ascii-format            (Flag) If specified, Studio will export FBX in ASCII format.
                                 If not specified, Binary format will be used
+  --skip-empty-animators        (Flag) For "-m animator": skip Animators that have no renderable mesh (UI elements, empty
+                                rigs) instead of writing a model file with just a node tree; they are counted as skipped
+
 
 Filter Options:
   --filter-by-name <text>       Specify the name or regexp by which assets should be filtered
@@ -177,6 +187,11 @@ Filter Options:
                                 as a regular expression (doesn't apply to --filter-by-pathid)
   --filter-exclude-mode         (Flag) If specified, the filter options will work as an exclusion
                                 (i.e. assets that match the filter conditions will be excluded)
+  --only-failed <path>          Export only the assets that failed in a previous run, read from its --summary-json file
+                                (matched by source file and PathID), into the same layout. Use the same options as that run;
+                                with "--name-suffix pathid" the file names are guaranteed to be the same.
+                                Example: "-m animator --only-failed out/summary.json"
+
 
 Advanced Options:
   --blockinfo-comp <value>      Specify the compression type of bundle's blockInfo data

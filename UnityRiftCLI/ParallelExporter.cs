@@ -206,6 +206,10 @@ namespace UnityRiftCLI
                     fileName = item.m_PathID.ToString();
                     break;
             }
+            if (filenameFormat == FilenameFormat.AssetName)
+            {
+                fileName = ExportNames.BaseName(item, fileName);
+            }
             fullPath = Path.Combine(dir, fileName + extension);
             if (ExportPathDict.TryAdd(fullPath, true))
             {
@@ -216,7 +220,7 @@ namespace UnityRiftCLI
             }
             else if (filenameFormat == FilenameFormat.AssetName)
             {
-                fullPath = Path.Combine(dir, fileName + item.UniqueID + extension);
+                fullPath = Path.Combine(dir, ExportNames.CollisionName(item, FixFileName(item.Text)) + extension);
                 if (CanWrite(fullPath, dir, canOverwrite))
                 {
                     return true;

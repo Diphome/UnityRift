@@ -26,6 +26,10 @@ namespace UnityRiftCLI
                     fileName = item.m_PathID.ToString();
                     break;
             }
+            if (filenameFormat == FilenameFormat.AssetName)
+            {
+                fileName = ExportNames.BaseName(item, fileName);
+            }
             fullPath = Path.Combine(dir, fileName + extension);
             if (ExportPathHashSet.Add(fullPath))
             {
@@ -36,7 +40,7 @@ namespace UnityRiftCLI
             }
             else if (filenameFormat == FilenameFormat.AssetName)
             {
-                fullPath = Path.Combine(dir, fileName + item.UniqueID + extension);
+                fullPath = Path.Combine(dir, ExportNames.CollisionName(item, FixFileName(item.Text)) + extension);
                 if (CanWrite(fullPath, dir, canOverwrite))
                 {
                     return true;
@@ -281,15 +285,34 @@ namespace UnityRiftCLI
         public static bool ExportAnimator(AssetItem item, string exportPath, List<AssetItem> animationList = null)
         {
             var ext = ModelExt();
-            var exportFullPath = Path.Combine(exportPath, ModelFolderPrefix() + "_Animator", item.Text, item.Text + ext);
-            if (File.Exists(exportFullPath))
-            {
-                exportFullPath = Path.Combine(exportPath, item.Text + item.UniqueID, item.Text + ext);
-            }
             var m_Animator = (Animator)item.Asset;
             var convert = animationList != null
                 ? new ModelConverter(m_Animator, CLIOptions.o_imageFormat.Value, animationList.Select(x => (AnimationClip)x.Asset).ToList())
                 : new ModelConverter(m_Animator, CLIOptions.o_imageFormat.Value);
+            if (CLIOptions.f_skipEmptyAnimators.Value && (convert.MeshList == null || convert.MeshList.All(m => m.VertexList == null || m.VertexList.Count == 0)))
+            {
+                Logger.Info($"Animator \"{item.Text}\": no renderable mesh, skipped");
+                ExportReport.Skipped(item, "no renderable mesh (--skip-empty-animators)");
+                return false;
+            }
+
+            // A name already used in this run gets the duplicate suffix. This used to test File.Exists, so re-running with
+            // -r moved every animator to a "<name>_#<index>" folder at the output root.
+            var folder = Path.Combine(exportPath, ModelFolderPrefix() + "_Animator");
+            var name = ExportNames.BaseName(item, item.Text);
+            var exportFullPath = Path.Combine(folder, name, name + ext);
+            if (!ExportPathHashSet.Add(exportFullPath))
+            {
+                name = ExportNames.CollisionName(item, item.Text);
+                exportFullPath = Path.Combine(folder, name, item.Text + ext);
+                ExportPathHashSet.Add(exportFullPath);
+            }
+            if (!CLIOptions.f_overwriteExisting.Value && File.Exists(exportFullPath))
+            {
+                Logger.Warning($"Animator: file \"{exportFullPath.Color(ColorConsole.BrightYellow)}\" already exists, skipped (use -r to overwrite)");
+                ExportReport.Skipped(item, "file already exists (use -r to overwrite)");
+                return false;
+            }
             ExportModel(convert, exportFullPath);
             return true;
         }

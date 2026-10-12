@@ -54,6 +54,12 @@ namespace UnityRiftCLI.Options
         PathID,
     }
 
+    internal enum NameSuffix
+    {
+        Index,
+        PathID,
+    }
+
     internal enum ExportListType
     {
         None,
@@ -107,6 +113,9 @@ namespace UnityRiftCLI.Options
         public static Option<List<ClassIDType>> o_exportAssetTypes;
         public static Option<AssetGroupOption> o_groupAssetsBy;
         public static Option<FilenameFormat> o_filenameFormat;
+        public static Option<NameSuffix> o_nameSuffix;
+        public static Option<string> o_onlyFailed;
+        public static Option<bool> f_skipEmptyAnimators;
         public static Option<string> o_outputFolder;
         public static Option<bool> f_overwriteExisting;
         public static Option<bool> f_displayHelp;
@@ -282,6 +291,18 @@ namespace UnityRiftCLI.Options
                     "AssetName_pathID - Asset file names will look like \"assetName @pathID.extension\"\n" +
                     "PathID - Asset file names will look like \"pathID.extension\"\n",
                 optionExample: "Example: \"-f assetName_pathID\"\n",
+                optionHelpGroup: HelpGroups.General
+            );
+            o_nameSuffix = new GroupedOption<NameSuffix>
+            (
+                optionDefaultValue: NameSuffix.Index,
+                optionName: "--name-suffix <value>",
+                optionDescription: "Specify how assets that share a name in the same output folder are told apart\n" +
+                    "<Value: index(default) | pathid>\n" +
+                    "Index - The first keeps its name, the others get \"_#<load index>\" (changes when other assets change)\n" +
+                    "PathID - All of them get \" #<PathID>\": the same object keeps the same file name across\n" +
+                    "re-extractions and versions of the game, so exports can be merged file by file\n",
+                optionExample: "Example: \"--name-suffix pathid\"\n",
                 optionHelpGroup: HelpGroups.General
             );
             o_outputFolder = new GroupedOption<string>
@@ -493,6 +514,16 @@ namespace UnityRiftCLI.Options
                 optionExample: "",
                 optionHelpGroup: HelpGroups.FBX
             );
+            f_skipEmptyAnimators = new GroupedOption<bool>
+            (
+                optionDefaultValue: false,
+                optionName: "--skip-empty-animators",
+                optionDescription: "(Flag) For \"-m animator\": skip Animators that have no renderable mesh (UI elements, empty\n" +
+                    "rigs) instead of writing a model file with just a node tree; they are counted as skipped\n",
+                optionExample: "",
+                optionHelpGroup: HelpGroups.FBX,
+                isFlag: true
+            );
             #endregion
 
             #region Init Filter Options
@@ -552,6 +583,16 @@ namespace UnityRiftCLI.Options
                 optionExample: "",
                 optionHelpGroup: HelpGroups.Filter,
                 isFlag: true
+            );
+            o_onlyFailed = new GroupedOption<string>
+            (
+                optionDefaultValue: "",
+                optionName: "--only-failed <path>",
+                optionDescription: "Export only the assets that failed in a previous run, read from its --summary-json file\n" +
+                    "(matched by source file and PathID), into the same layout. Use the same options as that run;\n" +
+                    "with \"--name-suffix pathid\" the file names are guaranteed to be the same.\n",
+                optionExample: "Example: \"-m animator --only-failed out/summary.json\"\n",
+                optionHelpGroup: HelpGroups.Filter
             );
             #endregion
 
@@ -1001,6 +1042,10 @@ namespace UnityRiftCLI.Options
                         f_spriteExportWithCanvas.Value = true;
                         flagIndexes.Add(i);
                         break;
+                    case "--skip-empty-animators":
+                        f_skipEmptyAnimators.Value = true;
+                        flagIndexes.Add(i);
+                        break;
                     case "--il2cpp":
                         f_il2cpp.Value = true;
                         flagIndexes.Add(i);
@@ -1177,6 +1222,29 @@ namespace UnityRiftCLI.Options
                                     ShowOptionDescription(o_groupAssetsBy);
                                     return;
                             }
+                            break;
+                        case "--name-suffix":
+                            switch (value.ToLower())
+                            {
+                                case "index":
+                                    o_nameSuffix.Value = NameSuffix.Index;
+                                    break;
+                                case "pathid":
+                                    o_nameSuffix.Value = NameSuffix.PathID;
+                                    break;
+                                default:
+                                    Console.WriteLine($"{"Error".Color(brightRed)} during parsing [{option.Color(brightYellow)}] option. Unsupported name suffix: [{value.Color(brightRed)}].\n");
+                                    ShowOptionDescription(o_nameSuffix);
+                                    return;
+                            }
+                            break;
+                        case "--only-failed":
+                            if (!File.Exists(value))
+                            {
+                                Console.WriteLine($"{"Error".Color(brightRed)} during parsing [{option.Color(brightYellow)}] option. Summary file [{value.Color(brightRed)}] was not found.\n");
+                                return;
+                            }
+                            o_onlyFailed.Value = value;
                             break;
                         case "-f":
                         case "--filename-format":

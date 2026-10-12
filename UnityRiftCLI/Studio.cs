@@ -798,6 +798,18 @@ namespace UnityRiftCLI
                 }
             });
             
+            // --name-suffix pathid groups are decided over the whole run, before --only-failed narrows it, so a retry
+            // writes the same file names as the full run did.
+            ExportNames.MarkSharedNames(toExportAssetDict.Concat(toParallelExportAssetDict).Select(x => (x.Key, x.Value)));
+            if (!string.IsNullOrEmpty(CLIOptions.o_onlyFailed.Value))
+            {
+                foreach (var key in toExportAssetDict.Keys.Where(a => !ExportReport.IsSelectedForRetry(a)).ToList())
+                    toExportAssetDict.TryRemove(key, out _);
+                foreach (var key in toParallelExportAssetDict.Keys.Where(a => !ExportReport.IsSelectedForRetry(a)).ToList())
+                    toParallelExportAssetDict.TryRemove(key, out _);
+                toExportCount = toExportAssetDict.Count + toParallelExportAssetDict.Count;
+            }
+
             foreach (var toExportAsset in toExportAssetDict)
             {
                 var asset = toExportAsset.Key;
@@ -939,6 +951,10 @@ namespace UnityRiftCLI
 
         public static void ExportSplitObjects()
         {
+            if (!string.IsNullOrEmpty(CLIOptions.o_onlyFailed.Value))
+            {
+                Logger.Warning("--only-failed is not supported by \"-m splitObjects\" (objects are not individual assets); exporting everything");
+            }
             var savePath = CLIOptions.o_outputFolder.Value;
             var filterList = CLIOptions.o_filterByName.Value;
             var isFiltered = CLIOptions.filterBy == FilterBy.Name;
@@ -1069,6 +1085,12 @@ namespace UnityRiftCLI
             if (parsedAssetsList.Count > 0 && CLIOptions.filterBy != FilterBy.None)
             {
                 FilterAssets();
+            }
+
+            ExportNames.MarkSharedNames(parsedAssetsList.Select(a => (a, "")));
+            if (!string.IsNullOrEmpty(CLIOptions.o_onlyFailed.Value))
+            {
+                parsedAssetsList = parsedAssetsList.Where(ExportReport.IsSelectedForRetry).ToList();
             }
 
             var savePath = CLIOptions.o_outputFolder.Value;

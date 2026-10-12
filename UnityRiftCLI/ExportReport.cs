@@ -31,6 +31,7 @@ namespace UnityRiftCLI
             public string Source;
             public string Reason;     // skip reason or failure message
             public string Exception;  // failure exception type
+            public long PathId;
         }
 
         // First outcome recorded for an asset wins: an exporter that reports a precise failure/skip is not overwritten by
@@ -57,6 +58,56 @@ namespace UnityRiftCLI
 
         public static void Fatal(string message) => FatalErrors.Enqueue(message);
 
+        private static string SourceOf(AssetItem item) => item.SourceFile?.originalPath ?? item.SourceFile?.fullName;
+
+        private sealed class FailedSet
+        {
+            // Source paths are compared case-insensitively (Windows paths; the summary may come from another shell).
+            public readonly HashSet<string> ByPathId = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Summaries written before pathId was recorded: fall back to source + type + name (may also select a
+            // same-named sibling, which is harmless for a re-export).
+            public readonly HashSet<string> ByName = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static FailedSet _onlyFailed;
+
+        private static string PathIdKey(string source, long pathId) => $"{source}|{pathId}";
+        private static string NameKey(string source, string type, string name) => $"{source}|{type}|{name}";
+
+        /// <summary>--only-failed: true when the asset failed in the previous run's summary (always true without the option).</summary>
+        public static bool IsSelectedForRetry(AssetItem item)
+        {
+            if (string.IsNullOrEmpty(UnityRiftCLI.Options.CLIOptions.o_onlyFailed.Value))
+                return true;
+            if (_onlyFailed == null)
+                _onlyFailed = LoadFailed(UnityRiftCLI.Options.CLIOptions.o_onlyFailed.Value);
+            var source = SourceOf(item) ?? "";
+            return _onlyFailed.ByPathId.Contains(PathIdKey(source, item.m_PathID))
+                || _onlyFailed.ByName.Contains(NameKey(source, item.TypeString ?? item.Type.ToString(), item.Text));
+        }
+
+        private static FailedSet LoadFailed(string summaryPath)
+        {
+            var set = new FailedSet();
+            var root = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(summaryPath));
+            foreach (var error in root["errors"] ?? new Newtonsoft.Json.Linq.JArray())
+            {
+                foreach (var asset in error["assets"] ?? new Newtonsoft.Json.Linq.JArray())
+                {
+                    var source = (string)asset["source"] ?? "";
+                    var pathId = asset["pathId"];
+                    if (pathId != null)
+                        set.ByPathId.Add(PathIdKey(source, (long)pathId));
+                    else
+                        set.ByName.Add(NameKey(source, (string)asset["type"] ?? "", (string)asset["name"] ?? ""));
+                }
+            }
+            if (set.ByName.Count > 0)
+                Logger.Warning($"--only-failed: {set.ByName.Count} failed asset(s) in \"{summaryPath}\" have no pathId (older summary); matching them by source file, type and name");
+            Logger.Info($"--only-failed: {set.ByPathId.Count + set.ByName.Count} previously failed asset(s) selected from \"{summaryPath}\"");
+            return set;
+        }
+
         /// <summary>Logs a one-line error for a failed asset; the full trace goes to the log file (and to the console at debug level).</summary>
         public static void LogFailure(AssetItem item, Exception ex)
         {
@@ -76,7 +127,8 @@ namespace UnityRiftCLI
                 Outcome = outcome,
                 Type = item.TypeString ?? item.Type.ToString(),
                 Name = item.Text,
-                Source = item.SourceFile?.originalPath ?? item.SourceFile?.fullName,
+                Source = SourceOf(item),
+                PathId = item.m_PathID,
                 Reason = reason,
                 Exception = exceptionType,
             });
@@ -170,13 +222,13 @@ namespace UnityRiftCLI
                     message = g.Message,
                     example = g.Sample,
                     count = g.Count,
-                    assets = g.Assets.Select(a => new { type = a.Type, name = a.Name, source = a.Source, message = a.Reason }),
+                    assets = g.Assets.Select(a => new { type = a.Type, name = a.Name, source = a.Source, pathId = a.PathId, message = a.Reason }),
                 }),
                 skips = entries.Where(e => e.Outcome == Outcome.Skipped).GroupBy(e => e.Reason).OrderByDescending(g => g.Count()).Select(g => new
                 {
                     reason = g.Key,
                     count = g.Count(),
-                    assets = g.Select(a => new { type = a.Type, name = a.Name, source = a.Source }),
+                    assets = g.Select(a => new { type = a.Type, name = a.Name, source = a.Source, pathId = a.PathId }),
                 }),
             };
 
