@@ -518,8 +518,9 @@ namespace UnityRiftCLI.Options
             (
                 optionDefaultValue: false,
                 optionName: "--skip-empty-animators",
-                optionDescription: "(Flag) For \"-m animator\": skip Animators that have no renderable mesh (UI elements, empty\n" +
-                    "rigs) instead of writing a model file with just a node tree; they are counted as skipped\n",
+                optionDescription: "(Flag) For \"-m animator\" with FBX: skip Animators that have no renderable mesh (UI elements,\n" +
+                    "2D sprite rigs) instead of writing a model file with just a node tree; they are counted as skipped.\n" +
+                    "With glTF/GLB such Animators are always skipped (the file would be empty)\n",
                 optionExample: "",
                 optionHelpGroup: HelpGroups.FBX,
                 isFlag: true

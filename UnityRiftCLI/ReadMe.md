@@ -161,8 +161,9 @@ FBX Options:
                                 (But can also cause some bugs with UVs)
   --fbx-ascii-format            (Flag) If specified, Studio will export FBX in ASCII format.
                                 If not specified, Binary format will be used
-  --skip-empty-animators        (Flag) For "-m animator": skip Animators that have no renderable mesh (UI elements, empty
-                                rigs) instead of writing a model file with just a node tree; they are counted as skipped
+  --skip-empty-animators        (Flag) For "-m animator" with FBX: skip Animators that have no renderable mesh (UI elements,
+                                2D sprite rigs) instead of writing a model file with just a node tree; they are counted as skipped.
+                                With glTF/GLB such Animators are always skipped (the file would be empty)
 
 
 Filter Options:

@@ -608,6 +608,47 @@ const tools = [
 
 const toolMap = new Map(tools.map((t) => [t.name, t]));
 
+const JSON_TYPES = {
+  string: (v) => typeof v === "string",
+  boolean: (v) => typeof v === "boolean",
+  number: (v) => typeof v === "number" && Number.isFinite(v),
+  integer: (v) => Number.isInteger(v),
+  array: (v) => Array.isArray(v),
+  object: (v) => v !== null && typeof v === "object" && !Array.isArray(v),
+};
+
+// Checks call arguments against the tool's inputSchema before anything is launched: a missing required argument
+// used to reach the CLI as the literal string "undefined" (e.g. `-m info` on <repo>/undefined). Returns an error
+// message, or null when the arguments are valid.
+function validateArgs(tool, a) {
+  const schema = tool.inputSchema || {};
+  const props = schema.properties || {};
+  const known = Object.keys(props);
+  const problems = [];
+
+  const unknown = Object.keys(a).filter((k) => !(k in props));
+  for (const k of unknown) {
+    const hint = known.find((p) => p.endsWith(`_${k}`) || p.startsWith(`${k}_`));
+    problems.push(`unknown argument ${k}${hint ? ` (did you mean ${hint}?)` : ""}`);
+  }
+  for (const k of schema.required || []) {
+    const v = a[k];
+    if (v === undefined || v === null || (typeof v === "string" && v.trim() === ""))
+      problems.push(`missing required argument ${k}`);
+  }
+  for (const [k, v] of Object.entries(a)) {
+    const p = props[k];
+    if (!p || v === undefined || v === null) continue;
+    const check = JSON_TYPES[p.type];
+    if (check && !check(v)) problems.push(`argument ${k} must be ${p.type === "integer" ? "an" : "a"} ${p.type}`);
+    else if (p.enum && !p.enum.includes(v)) problems.push(`argument ${k} must be one of: ${p.enum.join(", ")}`);
+    else if (p.type === "array" && p.items?.type && !v.every(JSON_TYPES[p.items.type] || (() => true)))
+      problems.push(`argument ${k} must be an array of ${p.items.type}s`);
+  }
+  if (problems.length === 0) return null;
+  return `${tool.name}: ${problems.join("; ")}` + (known.length ? `. Accepted arguments: ${known.join(", ")}` : "");
+}
+
 // ---------------------------------------------------------------------------
 // JSON-RPC / MCP stdio plumbing
 // ---------------------------------------------------------------------------
@@ -654,8 +695,14 @@ async function handle(msg) {
         replyError(id, -32602, `Unknown tool: ${params?.name}`);
         return;
       }
+      const args = params.arguments || {};
+      const invalid = validateArgs(tool, args);
+      if (invalid) {
+        reply(id, { content: [{ type: "text", text: `ERROR: ${invalid}` }], isError: true });
+        return;
+      }
       try {
-        const result = await tool.handler(params.arguments || {});
+        const result = await tool.handler(args);
         reply(id, result);
       } catch (e) {
         reply(id, { content: [{ type: "text", text: `ERROR: ${e.message}` }], isError: true });

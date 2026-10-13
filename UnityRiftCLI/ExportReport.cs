@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Newtonsoft.Json;
 using UnityRift;
 using Ansi = UnityRift.ColorConsole;
@@ -40,9 +41,29 @@ namespace UnityRiftCLI
         private static readonly ConcurrentDictionary<AssetItem, Entry> Entries = new ConcurrentDictionary<AssetItem, Entry>();
         private static readonly ConcurrentQueue<string> FatalErrors = new ConcurrentQueue<string>();
 
+        // Outputs that are not Unity assets (-m dotnet's .cs stubs and assembly copies) have no AssetItem: they are counted
+        // per output type, so the summary does not report an empty export for them.
+        private sealed class FileCount
+        {
+            public int Exported;
+            public int Failed;
+        }
+        private static readonly ConcurrentDictionary<string, FileCount> FileCounts = new ConcurrentDictionary<string, FileCount>();
+
         private static readonly Regex Numbers = new Regex(@"\d+(\.\d+)?(E[+-]?\d+)?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        public static bool HasEntries => !Entries.IsEmpty;
+        public static bool HasEntries => !Entries.IsEmpty || !FileCounts.IsEmpty;
+
+        /// <summary>Counts written / failed output files that do not come from an asset (e.g. type "cs", "dll").</summary>
+        public static void Files(string type, int exported, int failed)
+        {
+            var count = FileCounts.GetOrAdd(type, _ => new FileCount());
+            Interlocked.Add(ref count.Exported, exported);
+            Interlocked.Add(ref count.Failed, failed);
+        }
+
+        private static int FilesExported => FileCounts.Values.Sum(c => c.Exported);
+        private static int FilesFailed => FileCounts.Values.Sum(c => c.Failed);
 
         public static void Exported(AssetItem item) => Record(item, Outcome.Exported, null, null);
 
@@ -140,20 +161,20 @@ namespace UnityRiftCLI
             {
                 if (!FatalErrors.IsEmpty)
                     return ExitFatal;
-                return Entries.Values.Any(e => e.Outcome == Outcome.Failed) ? ExitPartial : ExitOk;
+                return Entries.Values.Any(e => e.Outcome == Outcome.Failed) || FilesFailed > 0 ? ExitPartial : ExitOk;
             }
         }
 
         /// <summary>Prints one line per kind of failure (grouped by exception type and message shape) and per skip reason.</summary>
         public static void PrintSummary()
         {
-            if (Entries.IsEmpty)
+            if (!HasEntries)
                 return;
 
             var entries = Entries.Values.ToList();
-            var exported = entries.Count(e => e.Outcome == Outcome.Exported);
+            var exported = entries.Count(e => e.Outcome == Outcome.Exported) + FilesExported;
             var skipped = entries.Count(e => e.Outcome == Outcome.Skipped);
-            var failed = entries.Count(e => e.Outcome == Outcome.Failed);
+            var failed = entries.Count(e => e.Outcome == Outcome.Failed) + FilesFailed;
             var summary = $"Summary: {exported} exported, {skipped} skipped, {failed} failed";
             if (failed > 0)
                 Logger.Default.Log(LoggerEvent.Warning, summary, ignoreLevel: true);
@@ -162,6 +183,8 @@ namespace UnityRiftCLI
 
             foreach (var g in FailureGroups(entries))
                 Logger.Default.Log(LoggerEvent.Warning, $"  {g.Count,6} failed  {ShortType(g.Exception)}: {g.Sample}", ignoreLevel: true);
+            foreach (var f in FileCounts.Where(f => f.Value.Failed > 0).OrderBy(f => f.Key))
+                Logger.Default.Log(LoggerEvent.Warning, $"  {f.Value.Failed,6} failed  {FileFailureMessage(f.Key)}", ignoreLevel: true);
             foreach (var g in entries.Where(e => e.Outcome == Outcome.Skipped).GroupBy(e => e.Reason).OrderByDescending(g => g.Count()))
                 Logger.Default.Log(LoggerEvent.Info, $"  {g.Count(),6} skipped {g.Key}", ignoreLevel: true);
         }
@@ -194,12 +217,22 @@ namespace UnityRiftCLI
         public static void WriteJson(string path, string mode, IEnumerable<string> inputs, string output)
         {
             var entries = Entries.Values.ToList();
-            var byType = entries.GroupBy(e => e.Type).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => new
+            var byType = entries.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => new
             {
                 exported = g.Count(e => e.Outcome == Outcome.Exported),
                 skipped = g.Count(e => e.Outcome == Outcome.Skipped),
                 failed = g.Count(e => e.Outcome == Outcome.Failed),
             });
+            foreach (var f in FileCounts)
+            {
+                byType.TryGetValue(f.Key, out var c);
+                byType[f.Key] = new
+                {
+                    exported = (c?.exported ?? 0) + f.Value.Exported,
+                    skipped = c?.skipped ?? 0,
+                    failed = (c?.failed ?? 0) + f.Value.Failed,
+                };
+            }
             var report = new
             {
                 tool = "UnityRiftCLI",
@@ -211,11 +244,11 @@ namespace UnityRiftCLI
                 fatal = FatalErrors.ToArray(),
                 totals = new
                 {
-                    exported = entries.Count(e => e.Outcome == Outcome.Exported),
+                    exported = entries.Count(e => e.Outcome == Outcome.Exported) + FilesExported,
                     skipped = entries.Count(e => e.Outcome == Outcome.Skipped),
-                    failed = entries.Count(e => e.Outcome == Outcome.Failed),
+                    failed = entries.Count(e => e.Outcome == Outcome.Failed) + FilesFailed,
                 },
-                byType,
+                byType = byType.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value),
                 errors = FailureGroups(entries).Select(g => new
                 {
                     exception = g.Exception,
@@ -223,7 +256,15 @@ namespace UnityRiftCLI
                     example = g.Sample,
                     count = g.Count,
                     assets = g.Assets.Select(a => new { type = a.Type, name = a.Name, source = a.Source, pathId = a.PathId, message = a.Reason }),
-                }),
+                }).Concat(FileCounts.Where(f => f.Value.Failed > 0).OrderBy(f => f.Key).Select(f => new
+                {
+                    exception = "ExportError",
+                    message = FileFailureMessage(f.Key),
+                    example = FileFailureMessage(f.Key),
+                    count = f.Value.Failed,
+                    // Not assets: nothing for --only-failed to select; the log names each file.
+                    assets = Enumerable.Empty<object>().Select(a => new { type = "", name = "", source = "", pathId = 0L, message = "" }),
+                })),
                 skips = entries.Where(e => e.Outcome == Outcome.Skipped).GroupBy(e => e.Reason).OrderByDescending(g => g.Count()).Select(g => new
                 {
                     reason = g.Key,
@@ -238,6 +279,8 @@ namespace UnityRiftCLI
             File.WriteAllText(path, JsonConvert.SerializeObject(report, Formatting.Indented));
             Logger.Info($"Summary written to \"{path}\"");
         }
+
+        private static string FileFailureMessage(string type) => $"{type} file(s) could not be written (see the log for each one)";
 
         private static Exception Unwrap(Exception ex)
         {

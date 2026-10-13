@@ -286,13 +286,17 @@ namespace UnityRiftCLI
         {
             var ext = ModelExt();
             var m_Animator = (Animator)item.Asset;
-            var convert = animationList != null
-                ? new ModelConverter(m_Animator, CLIOptions.o_imageFormat.Value, animationList.Select(x => (AnimationClip)x.Asset).ToList())
-                : new ModelConverter(m_Animator, CLIOptions.o_imageFormat.Value);
-            if (CLIOptions.f_skipEmptyAnimators.Value && (convert.MeshList == null || convert.MeshList.All(m => m.VertexList == null || m.VertexList.Count == 0)))
+            // glTF only writes nodes that carry a mesh, so a mesh-less Animator (2D sprite / UI rig) would come out as an
+            // empty ~160-byte file with its animations dropped: skip those for glTF always, for FBX (which keeps the bare
+            // node tree + animation) only with --skip-empty-animators. Checked before the clips are converted.
+            var isGltf = CLIOptions.o_modelFormat.Value == ModelFormat.Gltf || CLIOptions.o_modelFormat.Value == ModelFormat.Glb;
+            var skipEmpty = isGltf || CLIOptions.f_skipEmptyAnimators.Value;
+            var convert = new ModelConverter(m_Animator, CLIOptions.o_imageFormat.Value, animationList?.Select(x => (AnimationClip)x.Asset).ToList(), skipEmpty);
+            if (skipEmpty && (convert.MeshList == null || convert.MeshList.All(m => m.VertexList == null || m.VertexList.Count == 0)))
             {
-                Logger.Info($"Animator \"{item.Text}\": no renderable mesh, skipped");
-                ExportReport.Skipped(item, "no renderable mesh (--skip-empty-animators)");
+                var reason = isGltf ? "no mesh (2D/UI animator): glTF output would be empty" : "no renderable mesh (--skip-empty-animators)";
+                Logger.Debug($"Animator \"{item.Text}\": no renderable mesh, skipped");
+                ExportReport.Skipped(item, reason);
                 return false;
             }
 
