@@ -498,6 +498,7 @@ namespace UnityRift
     {
         public uint[] data;
         public uint curveCount;
+        public uint discreteCurveCount; //2022.3.19f1+: stepped (PPtr/int) curves, streamed after the continuous ones
 
         public StreamedClip() { }
 
@@ -509,7 +510,7 @@ namespace UnityRift
                 || version >= (2023, 2, 8)) //2023.2.8f1 and up
             {
                 curveCount = reader.ReadUInt16();
-                var discreteCurveCount = reader.ReadUInt16();
+                discreteCurveCount = reader.ReadUInt16();
             }
             else
             {
@@ -926,6 +927,9 @@ namespace UnityRift
         public byte isPPtrCurve;
         public byte isIntCurve;
         public byte isSerializeReferenceCurve;
+
+        // Before 5.6 the type tree names the field "classID"; this lets the type-tree loader fill typeID from it.
+        public ClassIDType classID { get => typeID; set => typeID = value; }
 
         public GenericBinding() { }
 

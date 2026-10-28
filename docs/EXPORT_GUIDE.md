@@ -40,11 +40,43 @@ they are `-m <mode>` and `-t <types>`.
 | `shader` | **.shader** text (Unity < 2021 only) | Inspect shader source. |
 | `monoBehaviour` | **.json** | **The data goldmine** — item/enemy/level/config data defined by the game's scripts. Needs a type tree (embedded, or via assemblies for custom fields). |
 | `mesh` | **.obj** by default, or **.gltf/.glb** with `--model-format` (geometry only) | A single 3D mesh. For rigged/animated models use the model modes instead. |
+| `animationClip` | **.json** (one per clip) | **Frame-by-frame 2D animations**: which sprites play, in which order, for how long. See [AnimationClip JSON](#animationclip-json-2d-sprite-animations). For 3D clips baked into models, use `-m animator` instead. |
 | *(anything else)* | raw **.dat** | Fallback: the untouched serialized asset. |
 
 Multiple types at once: `-t tex2d,sprite,audio`. Default is "all supported".
 
 Image format: `--image-format png|jpg|bmp|tga|webp`. Audio: `--audio-format wav|none`.
+
+### AnimationClip JSON (2D sprite animations)
+
+`-t animationClip` writes one `<clip>.json` per `AnimationClip` (honours `-g`, `--name-suffix`, `--summary-json`):
+
+```json
+{
+  "name": "JoybelHandjob_Handjob", "pathId": 8250852320791049747,
+  "container": "Assets/Game/.../JoybelHandjob_CG.prefab",
+  "sampleRate": 14.0, "stopTime": 0.5714286, "loop": true,
+  "spriteCurves": [
+    { "path": "Handjob", "attribute": "m_Sprite", "classId": 114,
+      "keys": [ { "time": 0.0, "sprite": { "name": "JoybelHandjob_01", "pathId": 1349903282484926705,
+                                          "file": "CAB-2177ea66b1aee5b8ae269a57b13f6f95", "pivot": [0.5, 0.5] } } ] }
+  ],
+  "floatCurves": [
+    { "path": "Mouth", "attribute": "m_AnchoredPosition.y", "classId": 224, "keys": [ { "time": 0.0, "value": -7.94 } ] }
+  ]
+}
+```
+
+- `spriteCurves`: every PPtr curve that swaps `Sprite`s — `classId` 212 for a `SpriteRenderer`, 114 for a UI `Image`.
+  Each key's sprite carries `name`, `pathId`, source `file` and normalized `pivot`, so it maps to the sprite exported with
+  `-t sprite` (`<name>.png`, or `<name> #<pathId>.png` with `--name-suffix pathid`). `sprite` is `null` for a key that
+  clears the sprite; `name`/`pivot` are `null` when the sprite's file wasn't loaded (load the whole game folder).
+- `floatCurves`: positions, sizes, alpha, colors, active flags… one entry per animated component
+  (`m_LocalPosition.x`, `m_Color.a`, `m_IsActive`…). Constant curves get a key at the start and one at `stopTime`.
+- `path` is the binding path, resolved from its CRC against the loaded transforms; unresolved paths (and attribute
+  names of custom script fields) are written as the CRC in decimal.
+- `loop` is the clip's *Loop Time*; `stopTime` its length in seconds. Clips with no sprite curve are still written.
+- Sprites must be loadable to be named: point the CLI at the folder holding both the clips and their sprites.
 
 ---
 
@@ -115,6 +147,9 @@ UnityRiftCLI <folder> -m info
 
 # All textures + sprites as PNG
 UnityRiftCLI <folder> -t tex2d,sprite --image-format png -o out
+
+# 2D frame-by-frame animations (one JSON per clip) + the sprites they reference
+UnityRiftCLI <folder> -t animationClip,sprite --image-format png -g container -o out
 
 # Just the audio, as WAV
 UnityRiftCLI <folder> -t audio -o out

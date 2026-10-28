@@ -95,6 +95,10 @@ namespace UnityRift
                 filteredAssetTypesList.Add(ClassIDType.MeshRenderer);
                 filteredAssetTypesList.Add(ClassIDType.SkinnedMeshRenderer);
             }
+            if (classIDTypes.Contains(ClassIDType.AnimationClip))
+            {
+                filteredAssetTypesList.Add(ClassIDType.Sprite); //sprite-swap curves resolve to their sprites
+            }
             if (classIDTypes.Contains(ClassIDType.AnimatorController))
             {
                 filteredAssetTypesList.Add(ClassIDType.Animator);

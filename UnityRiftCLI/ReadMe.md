@@ -46,8 +46,9 @@ General Options:
 
   -t, --asset-type <value(s)>   Specify asset type(s) to export
                                 <Value(s): tex2d, tex2dArray, sprite, textAsset, monoBehaviour, font, shader
-                                movieTexture, audio, video, mesh | all(default)>
+                                movieTexture, audio, video, mesh, animationClip | all(default)>
                                 All - Export all asset types listed in the values
+                                AnimationClip - One JSON per clip: sprite-swap curves (frame-by-frame 2D) and float curves
                                 *To specify multiple asset types, write them separated by ',' or ';' without spaces
                                 Examples: "-t sprite" or "-t tex2d,sprite,audio" or "-t tex2d;sprite;font"
 

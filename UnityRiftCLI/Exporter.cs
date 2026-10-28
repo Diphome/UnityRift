@@ -157,6 +157,18 @@ namespace UnityRiftCLI
             return false;
         }
 
+        private static bool ExportAnimationClip(AssetItem item, string exportPath)
+        {
+            if (!TryExportFile(exportPath, item, ".json", out var exportFullPath))
+                return false;
+            var m_AnimationClip = (AnimationClip)item.Asset;
+            var clip = AnimationClipJson.Build(m_AnimationClip, item.Container, Studio.ResolveBindingPath);
+            File.WriteAllText(exportFullPath, JsonConvert.SerializeObject(clip, Formatting.Indented));
+
+            Logger.Debug($"{item.TypeString} \"{item.Text}\" exported to \"{exportFullPath}\" ({clip.SpriteCurves.Count} sprite curve(s), {clip.FloatCurves.Count} float curve(s))");
+            return true;
+        }
+
         private static bool ExportFont(AssetItem item, string exportPath)
         {
             var m_Font = (Font)item.Asset;
@@ -483,6 +495,8 @@ namespace UnityRiftCLI
                     return ExportFont(item, exportPath);
                 case ClassIDType.Mesh:
                     return ExportMesh(item, exportPath);
+                case ClassIDType.AnimationClip:
+                    return ExportAnimationClip(item, exportPath);
                 default:
                     return ExportRawFile(item, exportPath);
             }

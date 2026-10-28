@@ -246,7 +246,11 @@ const tools = [
           enum: ["export", "exportRaw", "dump", "extract", "live2d", "splitObjects", "animator"],
           description: "Working mode (default 'export').",
         },
-        asset_types: { type: "string", description: "Asset type(s), e.g. 'mesh' or 'tex2d,sprite'." },
+        asset_types: {
+          type: "string",
+          description: "Asset type(s), e.g. 'mesh' or 'tex2d,sprite'. 'animationClip' writes one JSON per clip " +
+            "(frame-by-frame sprite curves resolved to sprite name/pathId/pivot, plus float curves).",
+        },
         group_option: {
           type: "string",
           enum: ["none", "type", "container", "containerFull", "fileName", "sceneHierarchy"],

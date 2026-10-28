@@ -25,6 +25,18 @@ namespace UnityRiftCLI
         public static AssemblyLoader assemblyLoader = new AssemblyLoader();
         public static Dictionary<MonoBehaviour, CubismModel> l2dModelDict = new Dictionary<MonoBehaviour, CubismModel>();
         private static Dictionary<UnityRift.Object, string> containers = new Dictionary<UnityRift.Object, string>();
+        private static Dictionary<uint, string> bindingPathTable;
+
+        /// <summary>AnimationClip binding path CRC -> transform path, from every loaded transform (built on first use).</summary>
+        public static string ResolveBindingPath(uint hash)
+        {
+            if (bindingPathTable == null)
+            {
+                var transforms = assetsManager.AssetsFileList.SelectMany(x => x.Objects).OfType<Transform>();
+                bindingPathTable = AnimationClipJson.BuildPathTable(transforms);
+            }
+            return bindingPathTable.TryGetValue(hash, out var path) ? path : null;
+        }
 
         static Studio()
         {

@@ -227,6 +227,7 @@ namespace UnityRiftCLI.Options
                 ClassIDType.VideoClip,
                 ClassIDType.MovieTexture,
                 ClassIDType.Mesh,
+                ClassIDType.AnimationClip,
             };
             knownAssetTypesDict = ((ClassIDType[])Enum.GetValues(typeof(ClassIDType))).ToHashSet().ToDictionary(x => x.ToString().ToLower(), y => y);
 
@@ -260,8 +261,9 @@ namespace UnityRiftCLI.Options
                 optionName: "-t, --asset-type <value(s)>",
                 optionDescription: "Specify asset type(s) to export\n" +
                     "<Value(s): tex2d, tex2dArray, sprite, textAsset, monoBehaviour, font, shader\n" +
-                    "movieTexture, audio, video, mesh | all(default)>\n" +
+                    "movieTexture, audio, video, mesh, animationClip | all(default)>\n" +
                     "All - Export all asset types listed in the values\n" +
+                    "AnimationClip - One JSON per clip: sprite-swap curves (frame-by-frame 2D) and float curves\n" +
                     "*To specify multiple asset types, write them separated by ',' or ';' without spaces\n",
                 optionExample: "Examples: \"-t sprite\" or \"-t tex2d,sprite,audio\" or \"-t tex2d;sprite;font\"\n",
                 optionHelpGroup: HelpGroups.General
