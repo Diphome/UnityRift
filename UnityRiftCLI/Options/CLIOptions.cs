@@ -362,7 +362,7 @@ namespace UnityRiftCLI.Options
                 optionName: "--summary-json <path>",
                 optionDescription: "Write a machine-readable run summary: exported/skipped/failed counts per asset type,\n" +
                     "failures grouped by exception (with the failed assets), skip reasons and the exit code.\n" +
-                    "Exit codes: 0 = no asset failed, 2 = some assets failed, 1 = fatal error.\n",
+                    "Exit codes: 0 = no asset failed, 2 = some assets failed or files could not be loaded, 1 = fatal error.\n",
                 optionExample: "Example: \"--summary-json out/summary.json\"\n",
                 optionHelpGroup: HelpGroups.Logger
             );
@@ -1652,8 +1652,7 @@ namespace UnityRiftCLI.Options
                         case "--assembly-folder":
                             if (Directory.Exists(value))
                             {
-                                o_assemblyPath.Value = value;
-                                Studio.assemblyLoader.Load(value);
+                                o_assemblyPath.Value = value; // loaded once parsing is over, see below
                             }
                             else
                             {
@@ -1714,6 +1713,10 @@ namespace UnityRiftCLI.Options
             }
             #endregion
 
+            if (!string.IsNullOrEmpty(o_assemblyPath.Value))
+            {
+                Studio.assemblyLoader.Load(o_assemblyPath.Value);
+            }
             if (!Studio.assemblyLoader.Loaded)
             {
                 Studio.assemblyLoader.Loaded = true;

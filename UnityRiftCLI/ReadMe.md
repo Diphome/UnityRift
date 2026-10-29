@@ -93,7 +93,7 @@ Logger Options:
                                 Example: "--log-output both"
   --summary-json <path>         Write a machine-readable run summary: exported/skipped/failed counts per asset type,
                                 failures grouped by exception (with the failed assets), skip reasons and the exit code.
-                                Exit codes: 0 = no asset failed, 2 = some assets failed, 1 = fatal error.
+                                Exit codes: 0 = no asset failed, 2 = some assets failed or files could not be loaded, 1 = fatal error.
                                 Example: "--summary-json out/summary.json"
 
 
@@ -383,11 +383,13 @@ exception type, instead of one stack trace per asset (full traces go to the log 
 | Exit code | Meaning |
 |---|---|
 | `0` | No asset failed (some may have been skipped) |
-| `2` | Partial failure: some assets failed, the rest was exported |
+| `2` | Partial failure: some assets failed, or some input files could not be loaded; the rest was exported |
 | `1` | Fatal error: invalid arguments, nothing could be loaded, missing native library for the requested format, crash |
 
 `--summary-json <path>` writes the same information for scripts: totals and counts per asset type, failures grouped by
-exception and message (with every failed asset's type, name and source file), skip reasons, and the exit code.
+exception and message (with every failed asset's type, name and source file), skip reasons, input files that could not
+be loaded (`unreadableFiles`, grouped by reason; e.g. a stripped Unity version without `--unity-version`), and the exit code.
+An unreadable file no longer stops the load: the next files are still loaded.
 
 ### Checking the installation
 

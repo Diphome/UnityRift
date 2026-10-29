@@ -34,6 +34,7 @@ namespace UnityRiftCLI
                 Environment.ExitCode = Studio.RunDoctor();
                 return;
             }
+            Studio.ApplyLoaderOptions();
             CLIOptions.ShowCurrentOptions();
             // AssetsManager empties CLIOptions.inputPathList while loading; keep a copy for the summary.
             var inputs = new System.Collections.Generic.List<string>(CLIOptions.inputPathList);

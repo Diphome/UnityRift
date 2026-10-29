@@ -79,6 +79,11 @@ namespace UnityRiftCLI
 
         public static void Fatal(string message) => FatalErrors.Enqueue(message);
 
+        // Input files the loader could not read at all (e.g. stripped Unity version): their assets are missing from the run.
+        private static readonly ConcurrentQueue<(string File, string Reason)> UnreadableFiles = new ConcurrentQueue<(string File, string Reason)>();
+
+        public static void Unreadable(string file, string reason) => UnreadableFiles.Enqueue((file, FirstLine(reason)));
+
         private static string SourceOf(AssetItem item) => item.SourceFile?.originalPath ?? item.SourceFile?.fullName;
 
         private sealed class FailedSet
@@ -161,13 +166,15 @@ namespace UnityRiftCLI
             {
                 if (!FatalErrors.IsEmpty)
                     return ExitFatal;
-                return Entries.Values.Any(e => e.Outcome == Outcome.Failed) || FilesFailed > 0 ? ExitPartial : ExitOk;
+                return Entries.Values.Any(e => e.Outcome == Outcome.Failed) || FilesFailed > 0 || !UnreadableFiles.IsEmpty ? ExitPartial : ExitOk;
             }
         }
 
         /// <summary>Prints one line per kind of failure (grouped by exception type and message shape) and per skip reason.</summary>
         public static void PrintSummary()
         {
+            foreach (var g in UnreadableFiles.GroupBy(f => f.Reason))
+                Logger.Default.Log(LoggerEvent.Warning, $"  {g.Count(),6} input file(s) not loaded: {g.Key}", ignoreLevel: true);
             if (!HasEntries)
                 return;
 
@@ -242,6 +249,12 @@ namespace UnityRiftCLI
                 output,
                 exitCode = ExitCode,
                 fatal = FatalErrors.ToArray(),
+                unreadableFiles = UnreadableFiles.GroupBy(f => f.Reason).Select(g => new
+                {
+                    reason = g.Key,
+                    count = g.Count(),
+                    files = g.Select(f => f.File),
+                }),
                 totals = new
                 {
                     exported = entries.Count(e => e.Outcome == Outcome.Exported) + FilesExported,

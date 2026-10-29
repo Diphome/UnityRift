@@ -38,7 +38,7 @@ they are `-m <mode>` and `-t <types>`.
 | `font` | **.ttf** / **.otf** | The game's fonts. |
 | `text` (TextAsset) | original extension, else **.txt** / `.bytes` | Config, dialogue, JSON/CSV, arbitrary data blobs. |
 | `shader` | **.shader** text (Unity < 2021 only) | Inspect shader source. |
-| `monoBehaviour` | **.json** | **The data goldmine** — item/enemy/level/config data defined by the game's scripts. Needs a type tree (embedded, or via assemblies for custom fields). |
+| `monoBehaviour` | **.json** | **The data goldmine** — item/enemy/level/config data defined by the game's scripts. Needs a type tree (embedded, or via assemblies for custom fields). Each JSON starts with the asset's own `m_PathID`, so `m_FileID`/`m_PathID` references between files can be resolved. |
 | `mesh` | **.obj** by default, or **.gltf/.glb** with `--model-format` (geometry only) | A single 3D mesh. For rigged/animated models use the model modes instead. |
 | `animationClip` | **.json** (one per clip) | **Frame-by-frame 2D animations**: which sprites play, in which order, for how long. See [AnimationClip JSON](#animationclip-json-2d-sprite-animations). For 3D clips baked into models, use `-m animator` instead. |
 | *(anything else)* | raw **.dat** | Fallback: the untouched serialized asset. |

@@ -53,12 +53,22 @@ namespace UnityRiftCLI
             Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("en-US");
             Progress.Default = new Progress<int>(ShowCurProgressValue);
             Progress.SetInstance(1, new Progress<int>(ShowCurProgressValue));
+        }
+
+        /// <summary>
+        /// Copies the parsed options into the loader. Called once parsing is over (not from the static constructor, which
+        /// runs at the first use of Studio: --assembly-folder used to trigger it mid-parse, so a --unity-version given after
+        /// it was never applied and the first "version stripped" file stopped the whole load).
+        /// </summary>
+        public static void ApplyLoaderOptions()
+        {
             assetsManager.LoadViaTypeTree = !CLIOptions.f_avoidLoadingViaTypetree.Value;
             assetsManager.Options.CustomUnityVersion = CLIOptions.o_unityVersion.Value;
             assetsManager.Options.BundleOptions.CustomBlockInfoCompression = CLIOptions.o_bundleBlockInfoCompression.Value;
             assetsManager.Options.BundleOptions.CustomBlockCompression = CLIOptions.o_bundleBlockCompression.Value;
             assetsManager.Options.BundleOptions.DecompressToDisk = CLIOptions.f_decompressToDisk.Value;
             assetsManager.OptionLoaders.Clear();
+            assetsManager.ContinueOnUnreadableFile = true; // unreadable files are reported in the run summary
             LoadTypeTreeDatabase();
         }
 
@@ -230,6 +240,10 @@ namespace UnityRiftCLI
             }
             inputPathsSnapshot = CLIOptions.inputPathList.ToList();
             assetsManager.LoadFilesAndFolders(out _, CLIOptions.inputPathList);
+            foreach (var (path, reason) in assetsManager.UnreadableFiles)
+                ExportReport.Unreadable(path, reason);
+            if (assetsManager.UnreadableFiles.Count > 0)
+                Logger.Warning($"{assetsManager.UnreadableFiles.Count} input file(s) could not be loaded; their assets are missing from this run");
             if (assetsManager.AssetsFileList.Count == 0)
             {
                 Logger.Warning("No Unity file can be loaded.");

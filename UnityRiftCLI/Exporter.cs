@@ -148,6 +148,9 @@ namespace UnityRiftCLI
             }
             if (type != null)
             {
+                // The asset's own PathID, so m_FileID/m_PathID references between exported JSON files can be resolved.
+                if (!type.Contains("m_PathID"))
+                    type.Insert(0, "m_PathID", m_MonoBehaviour.m_PathID);
                 var str = JsonConvert.SerializeObject(type, Formatting.Indented);
                 File.WriteAllText(exportFullPath, str);
 
