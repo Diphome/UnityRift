@@ -124,8 +124,9 @@ clips are included differs by front-end:
 - `--filter-by-name <text>` — asset name contains text
 - `--filter-by-container <text>` — container/path contains text
 - `--filter-by-text <text>` — name **or** container
-- `--filter-by-pathid <ids>` — exact PathIDs
+- `--filter-by-pathid <ids>` — exact PathIDs (a list may start with a negative id: `--filter-by-pathid -243…,723…`, or `--filter-by-pathid=-243…`)
 - `--filter-with-regex` — treat the text as a regular expression
+- `--filter-exact` — name/container/text filters match whole values instead of substrings (`cs_Prune_L10` no longer also picks `cs_Prune_L100`)
 
 ---
 

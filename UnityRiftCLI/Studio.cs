@@ -27,6 +27,16 @@ namespace UnityRiftCLI
         private static Dictionary<UnityRift.Object, string> containers = new Dictionary<UnityRift.Object, string>();
         private static Dictionary<uint, string> bindingPathTable;
 
+        /// <summary>Name/container filter test: contains (default) or, with --filter-exact, equals (both ignore case).</summary>
+        private static bool FilterMatch(string text, string term)
+        {
+            return CLIOptions.f_filterExact.Value
+                ? string.Equals(text, term, StringComparison.OrdinalIgnoreCase)
+                : text.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string FilterVerb => CLIOptions.f_filterExact.Value ? "that match exactly" : "that contain";
+
         /// <summary>AnimationClip binding path CRC -> transform path, from every loaded transform (built on first use).</summary>
         public static string ResolveBindingPath(uint hash)
         {
@@ -608,10 +618,10 @@ namespace UnityRiftCLI
                     );
                     break;
                 case FilterBy.Name:
-                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByName.Value.Any(y => x.Text.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0));
+                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByName.Value.Any(y => FilterMatch(x.Text, y)));
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByName.Value)}\"".Color(Ansi.BrightYellow)} in their Names."
+                        $"{FilterVerb} {$"\"{string.Join("\", \"", CLIOptions.o_filterByName.Value)}\"".Color(Ansi.BrightYellow)} in their Names."
                     );
                     break;
                 case FilterBy.Container when regexMode:
@@ -623,17 +633,17 @@ namespace UnityRiftCLI
                     );
                     break;
                 case FilterBy.Container:
-                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByContainer.Value.Any(y => x.Container.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0));
+                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByContainer.Value.Any(y => FilterMatch(x.Container, y)));
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByContainer.Value)}\"".Color(Ansi.BrightYellow)} in their Containers."
+                        $"{FilterVerb} {$"\"{string.Join("\", \"", CLIOptions.o_filterByContainer.Value)}\"".Color(Ansi.BrightYellow)} in their Containers."
                     );
                     break;
                 case FilterBy.PathID:
-                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByPathID.Value.Any(y => x.m_PathID.ToString().IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0));
+                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByPathID.Value.Any(y => x.m_PathID.ToString() == y.Trim()));
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByPathID.Value)}\"".Color(Ansi.BrightYellow)} in their PathIDs."
+                        $"with PathID {$"\"{string.Join("\", \"", CLIOptions.o_filterByPathID.Value)}\"".Color(Ansi.BrightYellow)}."
                     );
                     break;
                 case FilterBy.NameOrContainer when regexMode:
@@ -646,12 +656,12 @@ namespace UnityRiftCLI
                     break;
                 case FilterBy.NameOrContainer:
                     filteredAssets = parsedAssetsList.FindAll(x =>
-                        CLIOptions.o_filterByText.Value.Any(y => x.Text.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0) ||
-                        CLIOptions.o_filterByText.Value.Any(y => x.Container.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0)
+                        CLIOptions.o_filterByText.Value.Any(y => FilterMatch(x.Text, y)) ||
+                        CLIOptions.o_filterByText.Value.Any(y => FilterMatch(x.Container, y))
                     );
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByText.Value)}\"".Color(Ansi.BrightYellow)} in their Names or Containers."
+                        $"{FilterVerb} {$"\"{string.Join("\", \"", CLIOptions.o_filterByText.Value)}\"".Color(Ansi.BrightYellow)} in their Names or Containers."
                     );
                     break;
                 case FilterBy.NameAndContainer when regexMode:
@@ -666,12 +676,12 @@ namespace UnityRiftCLI
                     break;
                 case FilterBy.NameAndContainer:
                     filteredAssets = parsedAssetsList.FindAll(x =>
-                        CLIOptions.o_filterByName.Value.Any(y => x.Text.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0) &&
-                        CLIOptions.o_filterByContainer.Value.Any(y => x.Container.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0)
+                        CLIOptions.o_filterByName.Value.Any(y => FilterMatch(x.Text, y)) &&
+                        CLIOptions.o_filterByContainer.Value.Any(y => FilterMatch(x.Container, y))
                     );
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByContainer.Value)}\"".Color(Ansi.BrightYellow)} in their Containers " +
+                        $"{FilterVerb} {$"\"{string.Join("\", \"", CLIOptions.o_filterByContainer.Value)}\"".Color(Ansi.BrightYellow)} in their Containers " +
                         $"and {$"\"{string.Join("\", \"", CLIOptions.o_filterByName.Value)}\"".Color(Ansi.BrightYellow)} in their Names."
                     );
                     break;
@@ -991,7 +1001,7 @@ namespace UnityRiftCLI
                     }
                     else if (isFiltered)
                     {
-                        if (!filterList.Any(str => j.Text.IndexOf(str, StringComparison.OrdinalIgnoreCase) >= 0))
+                        if (!filterList.Any(str => FilterMatch(j.Text, str)))
                             continue;
                     }
                     var gameObjects = new List<GameObject>();
@@ -1012,7 +1022,7 @@ namespace UnityRiftCLI
             {
                 log += regexMode
                     ? $"which names match {regex.ToString().Color(Ansi.BrightYellow)} regexp"
-                    : $"that contain {$"\"{string.Join("\", \"", filterList)}\"".Color(Ansi.BrightYellow)} in their names";
+                    : $"{FilterVerb} {$"\"{string.Join("\", \"", filterList)}\"".Color(Ansi.BrightYellow)} in their names";
             }
             Logger.Info(log);
             if (exportableCount > 0)

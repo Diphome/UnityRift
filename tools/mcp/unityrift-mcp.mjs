@@ -132,9 +132,11 @@ function runCli(cliArgs, timeoutSec) {
 function pushFilters(args, a) {
   if (a.filter_by_name) args.push("--filter-by-name", a.filter_by_name);
   if (a.filter_by_container) args.push("--filter-by-container", a.filter_by_container);
-  if (a.filter_by_pathid) args.push("--filter-by-pathid", a.filter_by_pathid);
+  // "=" form: a list that starts with a negative PathID can't be mistaken for an option.
+  if (a.filter_by_pathid) args.push(`--filter-by-pathid=${a.filter_by_pathid}`);
   if (a.filter_by_text) args.push("--filter-by-text", a.filter_by_text);
   if (a.filter_with_regex) args.push("--filter-with-regex");
+  if (a.filter_exact) args.push("--filter-exact");
 }
 
 function pushCommon(args, a) {
@@ -195,6 +197,7 @@ const filterProps = {
   filter_by_pathid: { type: "string", description: "Filter by PathID (comma separated)." },
   filter_by_text: { type: "string", description: "Filter by text in name or container." },
   filter_with_regex: { type: "boolean", description: "Treat filter text as a regular expression." },
+  filter_exact: { type: "boolean", description: "Name/container/text filters match whole values instead of substrings." },
 };
 
 const tools = [

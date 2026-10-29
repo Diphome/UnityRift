@@ -148,6 +148,7 @@ namespace UnityRiftCLI.Options
         public static Option<List<string>> o_filterByText;
         public static Option<bool> f_filterWithRegex;
         public static Option<bool> f_filterExcludeMode;
+        public static Option<bool> f_filterExact;
         //advanced
         public static Option<CompressionType> o_bundleBlockInfoCompression;
         public static Option<CompressionType> o_bundleBlockCompression;
@@ -552,9 +553,10 @@ namespace UnityRiftCLI.Options
             (
                 optionDefaultValue: new List<string>(),
                 optionName: "--filter-by-pathid <text>",
-                optionDescription: "Specify the PathID by which assets should be filtered\n" +
-                    "*To specify multiple PathIDs write them separated by ',' or ';' without spaces\n",
-                optionExample: "Example: \"--filter-by-pathid 7238605633795851352,-2430306240205277265\"\n",
+                optionDescription: "Specify the PathID(s) by which assets should be filtered (exact match)\n" +
+                    "*To specify multiple PathIDs write them separated by ',' or ';' without spaces\n" +
+                    "*A list may start with a negative PathID; the '=' form also works\n",
+                optionExample: "Example: \"--filter-by-pathid -2430306240205277265,7238605633795851352\" or \"--filter-by-pathid=-2430306240205277265\"\n",
                 optionHelpGroup: HelpGroups.Filter
             );
             o_filterByText = new GroupedOption<List<string>>
@@ -583,6 +585,16 @@ namespace UnityRiftCLI.Options
                 optionName: "--filter-exclude-mode",
                 optionDescription: "(Flag) If specified, the filter options will work as an exclusion\n" +
                     "(i.e. assets that match the filter conditions will be excluded)",
+                optionExample: "",
+                optionHelpGroup: HelpGroups.Filter,
+                isFlag: true
+            );
+            f_filterExact = new GroupedOption<bool>
+            (
+                optionDefaultValue: false,
+                optionName: "--filter-exact",
+                optionDescription: "(Flag) If specified, --filter-by-name/--filter-by-container/--filter-by-text match\n" +
+                    "whole values (case-insensitive) instead of values that contain the text",
                 optionExample: "",
                 optionHelpGroup: HelpGroups.Filter,
                 isFlag: true
@@ -852,9 +864,10 @@ namespace UnityRiftCLI.Options
             for (var i = firstOptionIndex; i < args.Length; i++)
             {
                 var arg = args[i];
-                if (arg.Contains('='))
+                // "--option=value": split on the first '=' only (values may contain one); never split a value.
+                if (arg.StartsWith("-") && !LooksLikeNegativeNumber(arg) && arg.Contains('='))
                 {
-                    var splitArgs = arg.Split('=');
+                    var splitArgs = arg.Split(new[] { '=' }, 2);
                     processedArgs.Add(splitArgs[0]);
                     processedArgs.Add(splitArgs[1]);
                 }
@@ -1041,6 +1054,10 @@ namespace UnityRiftCLI.Options
                         f_filterExcludeMode.Value = true;
                         flagIndexes.Add(i);
                         break;
+                    case "--filter-exact":
+                        f_filterExact.Value = true;
+                        flagIndexes.Add(i);
+                        break;
                     case "--sprite-canvas":
                         f_spriteExportWithCanvas.Value = true;
                         flagIndexes.Add(i);
@@ -1129,6 +1146,13 @@ namespace UnityRiftCLI.Options
                 try
                 {
                     var value = processedArgs[i + 1].Replace("\"", "");
+                    if (value.StartsWith("-") && !LooksLikeNegativeNumber(value) && IsOptionToken(value))
+                    {
+                        Console.WriteLine($"{"Error during parsing options:".Color(brightRed)} Value for [{option.Color(brightYellow)}] looks like an option: [{value.Color(brightRed)}].\n" +
+                                          $"Give the value after the option, or use the form {$"{option}=<value>".Color(brightYellow)}.\n");
+                        ShowKnownOptionDescription(option, optionsDict);
+                        return;
+                    }
                     switch (option)
                     {
                         case "-t":
@@ -1707,6 +1731,20 @@ namespace UnityRiftCLI.Options
                 o_outputFolder.Value = fullPath;
             }
             isParsed = true;
+        }
+
+        // "-123" or "-123,-456": a value (e.g. a negative PathID list), never an option name.
+        private static bool LooksLikeNegativeNumber(string arg)
+        {
+            return arg.Length > 1 && arg[0] == '-' && char.IsDigit(arg[1]);
+        }
+
+        // True for a known option or flag name ("-t", "--filter-by-name"...), as listed in the help.
+        private static bool IsOptionToken(string arg)
+        {
+            var token = arg.ToLower();
+            return optionsDict.Keys.Concat(flagsDict.Keys)
+                .Any(key => key.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Contains(token));
         }
 
         private static string[] ValueSplitter(string value, bool isRegex = false)

@@ -176,9 +176,10 @@ Filter Options:
                                 *To specify multiple containers write them separated by ',' or ';' without spaces
                                 Example: "--filter-by-container arts" or "--filter-by-container arts,icons"
 
-  --filter-by-pathid <text>     Specify the PathID by which assets should be filtered
+  --filter-by-pathid <text>     Specify the PathID(s) by which assets should be filtered (exact match)
                                 *To specify multiple PathIDs write them separated by ',' or ';' without spaces
-                                Example: "--filter-by-pathid 7238605633795851352,-2430306240205277265"
+                                *A list may start with a negative PathID; the '=' form also works
+                                Example: "--filter-by-pathid -2430306240205277265,7238605633795851352" or "--filter-by-pathid=-2430306240205277265"
 
   --filter-by-text <text>       Specify the text or regexp by which assets should be filtered
                                 Looks for assets that contain the specified text in their names or containers
@@ -189,6 +190,8 @@ Filter Options:
                                 as a regular expression (doesn't apply to --filter-by-pathid)
   --filter-exclude-mode         (Flag) If specified, the filter options will work as an exclusion
                                 (i.e. assets that match the filter conditions will be excluded)
+  --filter-exact                (Flag) If specified, --filter-by-name/--filter-by-container/--filter-by-text match
+                                whole values (case-insensitive) instead of values that contain the text
   --only-failed <path>          Export only the assets that failed in a previous run, read from its --summary-json file
                                 (matched by source file and PathID), into the same layout. Use the same options as that run;
                                 with "--name-suffix pathid" the file names are guaranteed to be the same.
