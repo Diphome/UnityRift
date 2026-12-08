@@ -4,29 +4,39 @@ CLI version of UnityRift.
 
 ### Usage
 ```
-UnityRiftCLI <input path to asset file(s)/folder> [-m, --mode <value>]
+Usage: UnityRiftCLI <input path to asset file(s)/folder> [-m, --mode <value>]
                       [-t, --asset-type <value(s)>] [-g, --group-option <value>]
-                      [-f, --filename-format <value>] [-o, --output <path>]
-                      [-r, --overwrite-existing] [-h, --help]
-                      [--log-level <value>] [--log-output <value>]
+                      [-f, --filename-format <value>] [--name-suffix <value>]
+                      [-o, --output <path>] [-r, --overwrite-existing]
+                      [-h, --help] [--log-level <value>]
+                      [--log-output <value>] [--summary-json <path>]
                       [--image-format <value>] [--audio-format <value>]
-                      [--l2d-group-option <value>] [--l2d-motion-mode <value>]
-                      [--l2d-search-by-filename] [--l2d-force-bezier]
+                      [--sprite-canvas] [--l2d-group-option <value>]
+                      [--l2d-motion-mode <value>] [--l2d-search-by-filename]
+                      [--l2d-smooth-motions] [--model-format]
                       [--fbx-scale-factor <value>] [--fbx-bone-size <value>]
                       [--fbx-animation] [--fbx-uvs-as-diffuse]
+                      [--fbx-ascii-format] [--skip-empty-animators]
                       [--filter-by-name <text>] [--filter-by-container <text>]
                       [--filter-by-pathid <text>] [--filter-by-text <text>]
-                      [--filter-with-regex] [--blockinfo-comp <value>]
-                      [--block-comp <value>] [--max-export-tasks <value>]
-                      [--export-asset-list <value>] [--assembly-folder <path>]
-                      [--unity-version <text>] [--decompress-to-disk]
-                      [--not-restore-extension] [--ignore-typetree]
-                      [--load-all]
+                      [--filter-with-regex] [--filter-exclude-mode]
+                      [--filter-exact] [--only-failed <path>]
+                      [--blockinfo-comp <value>] [--block-comp <value>]
+                      [--max-export-tasks <value>] [--export-asset-list <value>]
+                      [--il2cpp] [--godot-attach-plugin]
+                      [--assembly-folder <path>] [--strip-path-prefix <path>]
+                      [--typetree-db <path>] [--unity-version <text>]
+                      [--decompress-to-disk] [--not-restore-extension]
+                      [--ignore-typetree] [--raw-array]
+                      [--load-all] [--dotnet-type <text>]
+                      [--dotnet-assembly <text>] [--dotnet-il]
+                      [--dotnet-to-files] [--dotnet-export-dll]
+
 
 General Options:
   -m, --mode <value>            Specify working mode
                                 <Value: extract | export(default) | exportRaw | dump | info | live2d |
-                                splitObjects | animator | dotnet | doctor>
+                                splitObjects | animator | dotnet | godot | spine>
                                 Extract - Extract(Decompress) asset bundles
                                 Export - Convert and export assets
                                 ExportRaw - Export raw assets
@@ -36,7 +46,6 @@ General Options:
                                 SplitObjects - Export all model objects (split) (fbx)
                                 Animator - Export Animator assets (fbx)
                                 DotNet - Browse the game's .NET assemblies (list types / dump C#-like class stubs)
-                                Il2Cpp - Generate Il2CppDumper-compatible Ghidra helpers (script.json, il2cpp.h) from GameAssembly/libil2cpp
                                 Godot - Convert materials to Godot 4 scaffolds (.gdshader + .tres) with their textures
                                 GodotScene - Export the scene as glTF model(s) + a Godot 4 scene (.tscn) that instances them
                                 GodotScripts - Generate Godot GDScript stubs from MonoBehaviours (class + serialized fields; Mono & IL2CPP)
@@ -230,7 +239,7 @@ Advanced Options:
   --il2cpp                      (Flag) Generate .NET assemblies from the game's IL2CPP binary (GameAssembly.dll / libil2cpp.so +
                                 global-metadata.dat, auto-detected near the input) with Cpp2IL and use them like --assembly-folder
                                 (custom MonoBehaviour fields, .NET class browsing). Results are cached. Requires the .NET 8+ build.
-                                Implied by "-m dotnet" / "-m il2cpp" when no Managed folder is found.
+                                Implied by "-m dotnet" when no Managed folder is found.
                                 Example: "-m dump -t monoBehaviour --il2cpp"
 
   --godot-attach-plugin         (Flag) For "-m godotscene": also write a Godot editor plugin that attaches the
@@ -285,93 +294,6 @@ DotNet Options:
 
   --dotnet-export-dll           (Flag) Copy the loaded assembly files (.dll) into <output>/DotNet/Assemblies
                                 (e.g. to keep the dummy assemblies generated from an IL2CPP binary)
-
-
-Il2Cpp Options:
-  --il2cpp-lookup <text>        Look up a managed method/symbol by name or address in the generated IL2CPP package
-                                <Value: Type$$Method | Type.Method | 0xRVA | va:0x... | rva:0x...>
-                                Only for "-m il2cpp". Use --filter-with-regex to treat the name as a regular expression.
-                                Example: "-m il2cpp --il2cpp-lookup PlayerController$$Update"
-
-  --il2cpp-strings <text>       Search IL2CPP string literals (substring, or regexp with --filter-with-regex)
-                                Only for "-m il2cpp".
-                                Example: "-m il2cpp --il2cpp-strings error"
-
-  --il2cpp-decode <hex>         Decode a packed float/double/int immediate seen in Ghidra pseudocode
-                                (e.g. a '= 0x3f19999a3e99999a;' store -> '(0.3f, 0.6f)'). No binary read needed.
-                                Only for "-m il2cpp". *Multiple values separated by ',' or ';' without spaces
-                                Example: "-m il2cpp --il2cpp-decode 0x3f19999a3e99999a"
-
-  --il2cpp-data <va>            Read the literal-pool constant behind a DAT_<addr> load from the IL2CPP binary
-                                and decode it as a float/double (the hex in DAT_xxxxxxxx is the virtual address).
-                                Only for "-m il2cpp". *Multiple values separated by ',' or ';' without spaces
-                                Example: "-m il2cpp --il2cpp-data 0x4fb2ada"
-
-  --il2cpp-clean <path>         Clean Ghidra IL2CPP pseudocode: strip class-init/metadata/ctor boilerplate (by shape)
-                                and annotate hidden float/DAT_ constants inline. <path> is a .c file or a folder of them.
-                                Only for "-m il2cpp". *Multiple paths separated by ',' or ';' without spaces
-                                Example: "-m il2cpp --il2cpp-clean out/FUN_1800abcd.c"
-
-  --il2cpp-suggest <kw|file>    Suggest IL2CPP types/methods worth decompiling for the given keyword(s) or a text file
-                                (CamelCase / long identifiers are extracted from a file). Prints ranked Type$$ prefixes.
-                                Combine with --il2cpp-fuzzy for typo-tolerant matching. Only for "-m il2cpp".
-                                Example: "-m il2cpp --il2cpp-suggest adrenaline,parry,damage"
-
-  --il2cpp-field <Type[@offset]>Resolve a struct field: give a type for its full offset layout, or 'Type@0x24' for the
-                                field at a byte offset (turns '*(int *)(param_1 + 0x24)' into a field name/type). Each field
-                                carries its declaration 'index' (a proxy for serialization / ctor-argument order).
-                                Needs il2cpp_types.json (built from the dummy DLLs). Only for "-m il2cpp".
-                                *Multiple queries separated by ';' (values use '@', so ',' would split the offset)
-                                Example: "-m il2cpp --il2cpp-field PlayerController@0x24"
-
-  --il2cpp-enum <Type[@value]>  Resolve an enum: give a type for all value->name pairs, or 'Type@3' for the name of a
-                                value (also decomposes flags). Turns 'if (state == 3)' into a constant name.
-                                Needs il2cpp_types.json. Only for "-m il2cpp". *Multiple queries separated by ';'
-                                Example: "-m il2cpp --il2cpp-enum CombatState@3"
-
-  --il2cpp-frida <name|0xRVA>   Generate a ready-to-run Frida script that hooks the matching method(s) by RVA and logs
-                                typed args/return (written to <output>/il2cpp/hooks.js). Confirms behaviour at runtime.
-                                Only for "-m il2cpp". *Multiple queries separated by ',' or ';'
-                                Example: "-m il2cpp --il2cpp-frida PlayerController$$TakeDamage"
-
-  --il2cpp-apply-plan <regex|*> Emit a JSON batch of {va, rva, name, prototype, thumb} for every method (or those matching
-                                a name regex), to drive Ghidra rename+retype via its MCP or a script. Use '*' for all.
-                                Only for "-m il2cpp".
-                                Example: "-m il2cpp --il2cpp-apply-plan PlayerController"
-
-  --il2cpp-map <regex|*>        Emit a compact name -> RVA JSON map (optionally name-regex-filtered) for a Frida/hook
-                                script to consume directly; Thumb methods are listed separately so you can add the +1.
-                                Only for "-m il2cpp". Use '*' for all.
-                                Example: "-m il2cpp --il2cpp-map Serializer"
-
-  --il2cpp-wire-layout <path>   Reconstruct the on-the-wire layout from a decompiled Serialize/Deserialize: the ordered
-                                sequence of Write/Read/Serialize ops, list elements, and length/count read-aheads.
-                                <path> is a Ghidra .c file (or a folder); it is symbolized first. Only for "-m il2cpp".
-                                *Multiple paths separated by ';'
-                                Example: "-m il2cpp --il2cpp-wire-layout LoginRequest_Serialize.c"
-
-  --il2cpp-provenance <value@dir>Grep a folder of decompiled .c files for a value (constant/string, or a regex with
-                                --filter-with-regex) and report which function each hit came from, with its RVA/VA -
-                                so a ported constant can cite its source. <dir> defaults to '.'. Only for "-m il2cpp".
-                                *Multiple queries separated by ';' (values use '@', so ',' would split the folder)
-                                Example: "-m il2cpp --il2cpp-provenance 0.3f@ghidra/out_an"
-
-  --il2cpp-suggest-out <path>   For --il2cpp-suggest: also write the ranked Type$$ prefixes to a names file (one per
-                                line), ready for the bundled il2cpp_decompile_list.py. Only for "-m il2cpp".
-                                Example: "-m il2cpp --il2cpp-suggest parry,damage --il2cpp-suggest-out names.txt"
-
-  --il2cpp-fuzzy                (Flag) Typo-tolerant matching for --il2cpp-lookup and --il2cpp-suggest
-                                (ranks near-miss names by similarity instead of exact substring).
-                                Only for "-m il2cpp".
-                                Example: "-m il2cpp --il2cpp-lookup PlyerController --il2cpp-fuzzy"
-
-  --il2cpp-clean-raw            (Flag) For --il2cpp-clean: keep the structural noise, only annotate constants.
-                                Only for "-m il2cpp".
-
-  --il2cpp-dummy-dll            (Flag) Also export the generated dummy .NET assemblies (*.dll) to <output>/DummyDll,
-                                so they can be opened in dnSpy / ILSpy / dotPeek.
-                                Only for "-m il2cpp".
-                                Example: "-m il2cpp --il2cpp-dummy-dll"
 ```
 
 ### Exit codes and run summary
