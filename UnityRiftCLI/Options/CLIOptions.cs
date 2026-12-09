@@ -34,6 +34,7 @@ namespace UnityRiftCLI.Options
         GodotScene,
         GodotScripts,
         Spine,
+        Doctor,
     }
 
     internal enum AssetGroupOption
@@ -50,6 +51,12 @@ namespace UnityRiftCLI.Options
     {
         AssetName,
         AssetName_PathID,
+        PathID,
+    }
+
+    internal enum NameSuffix
+    {
+        Index,
         PathID,
     }
 
@@ -106,12 +113,16 @@ namespace UnityRiftCLI.Options
         public static Option<List<ClassIDType>> o_exportAssetTypes;
         public static Option<AssetGroupOption> o_groupAssetsBy;
         public static Option<FilenameFormat> o_filenameFormat;
+        public static Option<NameSuffix> o_nameSuffix;
+        public static Option<string> o_onlyFailed;
+        public static Option<bool> f_skipEmptyAnimators;
         public static Option<string> o_outputFolder;
         public static Option<bool> f_overwriteExisting;
         public static Option<bool> f_displayHelp;
         //logger
         public static Option<LoggerEvent> o_logLevel;
         public static Option<LogOutputMode> o_logOutput;
+        public static Option<string> o_summaryJson;
         //convert
         public static bool convertTexture;
         public static Option<ImageFormat> o_imageFormat;
@@ -137,6 +148,7 @@ namespace UnityRiftCLI.Options
         public static Option<List<string>> o_filterByText;
         public static Option<bool> f_filterWithRegex;
         public static Option<bool> f_filterExcludeMode;
+        public static Option<bool> f_filterExact;
         //advanced
         public static Option<CompressionType> o_bundleBlockInfoCompression;
         public static Option<CompressionType> o_bundleBlockCompression;
@@ -216,6 +228,7 @@ namespace UnityRiftCLI.Options
                 ClassIDType.VideoClip,
                 ClassIDType.MovieTexture,
                 ClassIDType.Mesh,
+                ClassIDType.AnimationClip,
             };
             knownAssetTypesDict = ((ClassIDType[])Enum.GetValues(typeof(ClassIDType))).ToHashSet().ToDictionary(x => x.ToString().ToLower(), y => y);
 
@@ -238,7 +251,8 @@ namespace UnityRiftCLI.Options
                     "Godot - Convert materials to Godot 4 scaffolds (.gdshader + .tres) with their textures\n" +
                     "GodotScene - Export the scene as glTF model(s) + a Godot 4 scene (.tscn) that instances them\n" +
                     "GodotScripts - Generate Godot GDScript stubs from MonoBehaviours (class + serialized fields; Mono & IL2CPP)\n" +
-                    "Spine - Detect and export Spine (esotericsoftware) models (skeleton + atlas + texture pages)\n",
+                    "Spine - Detect and export Spine (esotericsoftware) models (skeleton + atlas + texture pages)\n" +
+                    "Doctor - Check which native libraries load and which export formats are available (no input path)\n",
                 optionExample: "Example: \"-m info\"\n",
                 optionHelpGroup: HelpGroups.General
             );
@@ -248,8 +262,9 @@ namespace UnityRiftCLI.Options
                 optionName: "-t, --asset-type <value(s)>",
                 optionDescription: "Specify asset type(s) to export\n" +
                     "<Value(s): tex2d, tex2dArray, sprite, textAsset, monoBehaviour, font, shader\n" +
-                    "movieTexture, audio, video, mesh | all(default)>\n" +
+                    "movieTexture, audio, video, mesh, animationClip | all(default)>\n" +
                     "All - Export all asset types listed in the values\n" +
+                    "AnimationClip - One JSON per clip: sprite-swap curves (frame-by-frame 2D) and float curves\n" +
                     "*To specify multiple asset types, write them separated by ',' or ';' without spaces\n",
                 optionExample: "Examples: \"-t sprite\" or \"-t tex2d,sprite,audio\" or \"-t tex2d;sprite;font\"\n",
                 optionHelpGroup: HelpGroups.General
@@ -279,6 +294,18 @@ namespace UnityRiftCLI.Options
                     "AssetName_pathID - Asset file names will look like \"assetName @pathID.extension\"\n" +
                     "PathID - Asset file names will look like \"pathID.extension\"\n",
                 optionExample: "Example: \"-f assetName_pathID\"\n",
+                optionHelpGroup: HelpGroups.General
+            );
+            o_nameSuffix = new GroupedOption<NameSuffix>
+            (
+                optionDefaultValue: NameSuffix.Index,
+                optionName: "--name-suffix <value>",
+                optionDescription: "Specify how assets that share a name in the same output folder are told apart\n" +
+                    "<Value: index(default) | pathid>\n" +
+                    "Index - The first keeps its name, the others get \"_#<load index>\" (changes when other assets change)\n" +
+                    "PathID - All of them get \" #<PathID>\": the same object keeps the same file name across\n" +
+                    "re-extractions and versions of the game, so exports can be merged file by file\n",
+                optionExample: "Example: \"--name-suffix pathid\"\n",
                 optionHelpGroup: HelpGroups.General
             );
             o_outputFolder = new GroupedOption<string>
@@ -327,6 +354,16 @@ namespace UnityRiftCLI.Options
                 optionDescription: "Specify the log output\n" +
                     "<Value: console(default) | file | both>\n",
                 optionExample: "Example: \"--log-output both\"",
+                optionHelpGroup: HelpGroups.Logger
+            );
+            o_summaryJson = new GroupedOption<string>
+            (
+                optionDefaultValue: "",
+                optionName: "--summary-json <path>",
+                optionDescription: "Write a machine-readable run summary: exported/skipped/failed counts per asset type,\n" +
+                    "failures grouped by exception (with the failed assets), skip reasons and the exit code.\n" +
+                    "Exit codes: 0 = no asset failed, 2 = some assets failed or files could not be loaded, 1 = fatal error.\n",
+                optionExample: "Example: \"--summary-json out/summary.json\"\n",
                 optionHelpGroup: HelpGroups.Logger
             );
             #endregion
@@ -466,7 +503,7 @@ namespace UnityRiftCLI.Options
                 optionDefaultValue: false,
                 optionName: "--fbx-uvs-as-diffuse",
                 optionDescription: "(Flag) If specified, Studio will export all UVs as Diffuse maps.\n" +
-                    "Сan be useful if you cannot find some UVs after exporting (e.g. in Blender)\n" +
+                    "Can be useful if you cannot find some UVs after exporting (e.g. in Blender)\n" +
                     "(But can also cause some bugs with UVs)",
                 optionExample: "",
                 optionHelpGroup: HelpGroups.FBX
@@ -479,6 +516,17 @@ namespace UnityRiftCLI.Options
                     "If not specified, Binary format will be used",
                 optionExample: "",
                 optionHelpGroup: HelpGroups.FBX
+            );
+            f_skipEmptyAnimators = new GroupedOption<bool>
+            (
+                optionDefaultValue: false,
+                optionName: "--skip-empty-animators",
+                optionDescription: "(Flag) For \"-m animator\" with FBX: skip Animators that have no renderable mesh (UI elements,\n" +
+                    "2D sprite rigs) instead of writing a model file with just a node tree; they are counted as skipped.\n" +
+                    "With glTF/GLB such Animators are always skipped (the file would be empty)\n",
+                optionExample: "",
+                optionHelpGroup: HelpGroups.FBX,
+                isFlag: true
             );
             #endregion
 
@@ -505,9 +553,10 @@ namespace UnityRiftCLI.Options
             (
                 optionDefaultValue: new List<string>(),
                 optionName: "--filter-by-pathid <text>",
-                optionDescription: "Specify the PathID by which assets should be filtered\n" +
-                    "*To specify multiple PathIDs write them separated by ',' or ';' without spaces\n",
-                optionExample: "Example: \"--filter-by-pathid 7238605633795851352,-2430306240205277265\"\n",
+                optionDescription: "Specify the PathID(s) by which assets should be filtered (exact match)\n" +
+                    "*To specify multiple PathIDs write them separated by ',' or ';' without spaces\n" +
+                    "*A list may start with a negative PathID; the '=' form also works\n",
+                optionExample: "Example: \"--filter-by-pathid -2430306240205277265,7238605633795851352\" or \"--filter-by-pathid=-2430306240205277265\"\n",
                 optionHelpGroup: HelpGroups.Filter
             );
             o_filterByText = new GroupedOption<List<string>>
@@ -539,6 +588,26 @@ namespace UnityRiftCLI.Options
                 optionExample: "",
                 optionHelpGroup: HelpGroups.Filter,
                 isFlag: true
+            );
+            f_filterExact = new GroupedOption<bool>
+            (
+                optionDefaultValue: false,
+                optionName: "--filter-exact",
+                optionDescription: "(Flag) If specified, --filter-by-name/--filter-by-container/--filter-by-text match\n" +
+                    "whole values (case-insensitive) instead of values that contain the text",
+                optionExample: "",
+                optionHelpGroup: HelpGroups.Filter,
+                isFlag: true
+            );
+            o_onlyFailed = new GroupedOption<string>
+            (
+                optionDefaultValue: "",
+                optionName: "--only-failed <path>",
+                optionDescription: "Export only the assets that failed in a previous run, read from its --summary-json file\n" +
+                    "(matched by source file and PathID), into the same layout. Use the same options as that run;\n" +
+                    "with \"--name-suffix pathid\" the file names are guaranteed to be the same.\n",
+                optionExample: "Example: \"-m animator --only-failed out/summary.json\"\n",
+                optionHelpGroup: HelpGroups.Filter
             );
             #endregion
 
@@ -764,6 +833,9 @@ namespace UnityRiftCLI.Options
                 return;
             }
 
+            // "-m doctor" checks the installation and takes no input path.
+            var isDoctor = args.Select((a, i) => (a, i)).Any(x => (x.a.ToLower() == "-m" || x.a.ToLower() == "--mode") && x.i + 1 < args.Length && args[x.i + 1].ToLower() == "doctor");
+            var firstOptionIndex = 1;
             if (!args[0].StartsWith("-"))
             {
                 foreach (var path in ValueSplitter(args[0]))
@@ -778,6 +850,10 @@ namespace UnityRiftCLI.Options
                     inputPathList.Add(fullPath);
                 }
             }
+            else if (isDoctor)
+            {
+                firstOptionIndex = 0;
+            }
             else
             {
                 Console.WriteLine($"{"Error:".Color(brightRed)} Input path was empty. Specify the input path as the first argument.");
@@ -785,12 +861,13 @@ namespace UnityRiftCLI.Options
             }
 
             var processedArgs = new List<string>();
-            for (var i = 1; i < args.Length; i++)
+            for (var i = firstOptionIndex; i < args.Length; i++)
             {
                 var arg = args[i];
-                if (arg.Contains('='))
+                // "--option=value": split on the first '=' only (values may contain one); never split a value.
+                if (arg.StartsWith("-") && !LooksLikeNegativeNumber(arg) && arg.Contains('='))
                 {
-                    var splitArgs = arg.Split('=');
+                    var splitArgs = arg.Split(new[] { '=' }, 2);
                     processedArgs.Add(splitArgs[0]);
                     processedArgs.Add(splitArgs[1]);
                 }
@@ -846,6 +923,9 @@ namespace UnityRiftCLI.Options
                     case "dotnet":
                     case ".net":
                         o_workMode.Value = WorkMode.DotNet;
+                        break;
+                    case "doctor":
+                        o_workMode.Value = WorkMode.Doctor;
                         break;
                     case "godot":
                         o_workMode.Value = WorkMode.Godot;
@@ -974,8 +1054,16 @@ namespace UnityRiftCLI.Options
                         f_filterExcludeMode.Value = true;
                         flagIndexes.Add(i);
                         break;
+                    case "--filter-exact":
+                        f_filterExact.Value = true;
+                        flagIndexes.Add(i);
+                        break;
                     case "--sprite-canvas":
                         f_spriteExportWithCanvas.Value = true;
+                        flagIndexes.Add(i);
+                        break;
+                    case "--skip-empty-animators":
+                        f_skipEmptyAnimators.Value = true;
                         flagIndexes.Add(i);
                         break;
                     case "--il2cpp":
@@ -1058,6 +1146,13 @@ namespace UnityRiftCLI.Options
                 try
                 {
                     var value = processedArgs[i + 1].Replace("\"", "");
+                    if (value.StartsWith("-") && !LooksLikeNegativeNumber(value) && IsOptionToken(value))
+                    {
+                        Console.WriteLine($"{"Error during parsing options:".Color(brightRed)} Value for [{option.Color(brightYellow)}] looks like an option: [{value.Color(brightRed)}].\n" +
+                                          $"Give the value after the option, or use the form {$"{option}=<value>".Color(brightYellow)}.\n");
+                        ShowKnownOptionDescription(option, optionsDict);
+                        return;
+                    }
                     switch (option)
                     {
                         case "-t":
@@ -1155,6 +1250,29 @@ namespace UnityRiftCLI.Options
                                     return;
                             }
                             break;
+                        case "--name-suffix":
+                            switch (value.ToLower())
+                            {
+                                case "index":
+                                    o_nameSuffix.Value = NameSuffix.Index;
+                                    break;
+                                case "pathid":
+                                    o_nameSuffix.Value = NameSuffix.PathID;
+                                    break;
+                                default:
+                                    Console.WriteLine($"{"Error".Color(brightRed)} during parsing [{option.Color(brightYellow)}] option. Unsupported name suffix: [{value.Color(brightRed)}].\n");
+                                    ShowOptionDescription(o_nameSuffix);
+                                    return;
+                            }
+                            break;
+                        case "--only-failed":
+                            if (!File.Exists(value))
+                            {
+                                Console.WriteLine($"{"Error".Color(brightRed)} during parsing [{option.Color(brightYellow)}] option. Summary file [{value.Color(brightRed)}] was not found.\n");
+                                return;
+                            }
+                            o_onlyFailed.Value = value;
+                            break;
                         case "-f":
                         case "--filename-format":
                             switch (value.ToLower())
@@ -1224,6 +1342,9 @@ namespace UnityRiftCLI.Options
                                     ShowOptionDescription(o_logLevel);
                                     return;
                             }
+                            break;
+                        case "--summary-json":
+                            o_summaryJson.Value = value;
                             break;
                         case "--log-output":
                             switch (value.ToLower())
@@ -1531,8 +1652,7 @@ namespace UnityRiftCLI.Options
                         case "--assembly-folder":
                             if (Directory.Exists(value))
                             {
-                                o_assemblyPath.Value = value;
-                                Studio.assemblyLoader.Load(value);
+                                o_assemblyPath.Value = value; // loaded once parsing is over, see below
                             }
                             else
                             {
@@ -1593,6 +1713,10 @@ namespace UnityRiftCLI.Options
             }
             #endregion
 
+            if (!string.IsNullOrEmpty(o_assemblyPath.Value))
+            {
+                Studio.assemblyLoader.Load(o_assemblyPath.Value);
+            }
             if (!Studio.assemblyLoader.Loaded)
             {
                 Studio.assemblyLoader.Loaded = true;
@@ -1610,6 +1734,20 @@ namespace UnityRiftCLI.Options
                 o_outputFolder.Value = fullPath;
             }
             isParsed = true;
+        }
+
+        // "-123" or "-123,-456": a value (e.g. a negative PathID list), never an option name.
+        private static bool LooksLikeNegativeNumber(string arg)
+        {
+            return arg.Length > 1 && arg[0] == '-' && char.IsDigit(arg[1]);
+        }
+
+        // True for a known option or flag name ("-t", "--filter-by-name"...), as listed in the help.
+        private static bool IsOptionToken(string arg)
+        {
+            var token = arg.ToLower();
+            return optionsDict.Keys.Concat(flagsDict.Keys)
+                .Any(key => key.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Contains(token));
         }
 
         private static string[] ValueSplitter(string value, bool isRegex = false)

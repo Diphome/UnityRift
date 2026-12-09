@@ -41,6 +41,7 @@
   - **MovieTexture**
   - **VideoClip**
   - **MonoBehaviour** : json
+  - **AnimationClip** : json (sprite-swap curves of frame-by-frame 2D animations, resolved to their sprites, plus float curves)
   - **Animator** : export to FBX file with bound AnimationClip
  
 ## Inherited features

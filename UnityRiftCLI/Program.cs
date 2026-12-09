@@ -21,6 +21,7 @@ namespace UnityRiftCLI
             {
                 Console.WriteLine();
                 CLIOptions.ShowHelp(showUsageOnly: true);
+                Environment.ExitCode = ExportReport.ExitFatal;
             }
         }
 
@@ -28,7 +29,15 @@ namespace UnityRiftCLI
         {
             var cliLogger = new CLILogger();
             Logger.Default = cliLogger;
+            if (CLIOptions.o_workMode.Value == WorkMode.Doctor)
+            {
+                Environment.ExitCode = Studio.RunDoctor();
+                return;
+            }
+            Studio.ApplyLoaderOptions();
             CLIOptions.ShowCurrentOptions();
+            // AssetsManager empties CLIOptions.inputPathList while loading; keep a copy for the summary.
+            var inputs = new System.Collections.Generic.List<string>(CLIOptions.inputPathList);
 
             try
             {
@@ -40,7 +49,15 @@ namespace UnityRiftCLI
                 {
                     Studio.ShowDotNetClasses();
                 }
-                else if (Studio.LoadAssets())
+                else if (!CheckFbxNative())
+                {
+                    ExportReport.Fatal($"FBX export needs the native library '{FbxNative.LibraryName}', which could not be loaded");
+                }
+                else if (!Studio.LoadAssets())
+                {
+                    ExportReport.Fatal("No Unity file could be loaded from the input path");
+                }
+                else
                 {
                     Studio.LoadIl2CppAssembliesIfRequested();
                     Studio.ParseAssets();
@@ -87,12 +104,46 @@ namespace UnityRiftCLI
             catch (Exception ex)
             {
                 Logger.Error(ex.ToString());
+                ExportReport.Fatal(ex.Message);
             }
             finally
             {
+                // One line per kind of failure instead of having to scrape [Error] lines, plus the exit code policy:
+                // 0 = no asset failed, 2 = some assets failed, 1 = fatal error.
+                ExportReport.PrintSummary();
+                if (!string.IsNullOrEmpty(CLIOptions.o_summaryJson.Value))
+                {
+                    try
+                    {
+                        ExportReport.WriteJson(CLIOptions.o_summaryJson.Value, CLIOptions.o_workMode.Value.ToString().ToLowerInvariant(),
+                            inputs, CLIOptions.o_outputFolder.Value);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error($"Could not write the summary to \"{CLIOptions.o_summaryJson.Value}\": {ex.Message}");
+                    }
+                }
+                Environment.ExitCode = ExportReport.ExitCode;
                 Studio.Clear();
                 cliLogger.LogToFile(LoggerEvent.Verbose, "---Program ended---");
             }
-        }       
+        }
+
+        // FBX output (animator / split-objects modes with --model-format fbx) needs the native FBX library. Check it once,
+        // before loading any asset, instead of failing every model with its own DllNotFoundException stack trace.
+        private static bool CheckFbxNative()
+        {
+            var mode = CLIOptions.o_workMode.Value;
+            if (CLIOptions.o_modelFormat.Value != ModelFormat.Fbx || (mode != WorkMode.Animator && mode != WorkMode.SplitObjects))
+                return true;
+            if (FbxNative.TryLoad(out var error))
+                return true;
+
+            Logger.Error($"FBX export needs the native library '{FbxNative.LibraryName}', which could not be loaded: {error}");
+            Logger.Info("Use \"--model-format glb\" or \"--model-format gltf\" (no native library needed), or build/restore the FBX native " +
+                "(UnityRiftFBXNative.vcxproj, or the prebuilt copy in UnityRiftCLI/Libraries/<rid>). " +
+                "\"-m doctor\" lists which native libraries load.");
+            return false;
+        }
     }
 }

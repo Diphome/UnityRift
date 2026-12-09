@@ -23,7 +23,7 @@ namespace UnityRift
     // which matches glTF's right-handed, Y-up convention, so geometry, bind poses
     // and node transforms are consumed directly. Rotations are stored in the IR as
     // FBX-convention Euler angles (degrees); they are converted back to quaternions
-    // via Fbx.EulerToQuaternion so orientation matches the FBX exporter exactly.
+    // via FbxRotation.EulerToQuaternion so orientation matches the FBX exporter exactly.
     public static class Gltf
     {
         public enum Format
@@ -128,7 +128,7 @@ namespace UnityRift
             nb.Name = UniqueName(frame.Name);
 
             var translation = new NVector3(frame.LocalPosition.X, frame.LocalPosition.Y, frame.LocalPosition.Z);
-            var rotation = ToQuat(Fbx.EulerToQuaternion(frame.LocalRotation));
+            var rotation = ToQuat(FbxRotation.EulerToQuaternion(frame.LocalRotation));
             var scale = new NVector3(frame.LocalScale.X, frame.LocalScale.Y, frame.LocalScale.Z);
             nb.LocalTransform = new AffineTransform(scale, rotation, translation);
 
@@ -172,11 +172,18 @@ namespace UnityRift
                 if (im.Name == null || _materialByName.ContainsKey(im.Name))
                     continue;
 
+                var color = SplitHdrColor(im.Diffuse.R, im.Diffuse.G, im.Diffuse.B, im.Diffuse.A);
+                if (color.Adjusted)
+                    Logger.Warning($"Material \"{im.Name}\": base color ({im.Diffuse.R}, {im.Diffuse.G}, {im.Diffuse.B}, {im.Diffuse.A}) " +
+                        "is outside glTF's [0, 1]; normalized, with the HDR excess moved to emission");
+
                 var mb = new MaterialBuilder(Safe(im.Name))
                     .WithMetallicRoughnessShader()
-                    .WithBaseColor(new NVector4(im.Diffuse.R, im.Diffuse.G, im.Diffuse.B, im.Diffuse.A))
+                    .WithBaseColor(color.BaseColor)
                     .WithMetallicRoughness(0f, 1f)
                     .WithDoubleSide(true);
+                if (color.EmissiveStrength > 0)
+                    mb.WithEmissive(color.Emissive, color.EmissiveStrength);
 
                 if (im.Textures != null)
                 {
@@ -193,6 +200,45 @@ namespace UnityRift
 
                 _materialByName[im.Name] = mb;
             }
+        }
+
+        internal readonly struct HdrColorSplit
+        {
+            public HdrColorSplit(NVector4 baseColor, NVector3 emissive, float emissiveStrength, bool adjusted)
+            {
+                BaseColor = baseColor;
+                Emissive = emissive;
+                EmissiveStrength = emissiveStrength;
+                Adjusted = adjusted;
+            }
+
+            public NVector4 BaseColor { get; }
+            public NVector3 Emissive { get; }
+            public float EmissiveStrength { get; }
+            public bool Adjusted { get; }
+        }
+
+        // Unity _Color/_BaseColor is HDR (often > 1, emissive intensity baked into the tint), but glTF requires
+        // baseColorFactor in [0, 1] and refuses to save otherwise. Keep the hue by dividing by the brightest channel and
+        // move the excess into emission (emissiveFactor = that hue, KHR_materials_emissive_strength = max - 1).
+        internal static HdrColorSplit SplitHdrColor(float r, float g, float b, float a)
+        {
+            static float Finite(float v, float fallback) => float.IsNaN(v) || float.IsInfinity(v) ? fallback : v;
+
+            var adjusted = false;
+            var cr = Math.Max(0f, Finite(r, 0f));
+            var cg = Math.Max(0f, Finite(g, 0f));
+            var cb = Math.Max(0f, Finite(b, 0f));
+            var ca = Math.Min(1f, Math.Max(0f, Finite(a, 1f)));
+            if (cr != r || cg != g || cb != b || ca != a)
+                adjusted = true;
+
+            var max = Math.Max(cr, Math.Max(cg, cb));
+            if (max <= 1f)
+                return new HdrColorSplit(new NVector4(cr, cg, cb, ca), NVector3.Zero, 0f, adjusted);
+
+            var hue = new NVector3(Math.Min(1f, cr / max), Math.Min(1f, cg / max), Math.Min(1f, cb / max));
+            return new HdrColorSplit(new NVector4(hue, ca), hue, max - 1f, true);
         }
 
         private MaterialBuilder ResolveMaterial(string name)
@@ -258,6 +304,7 @@ namespace UnityRift
             }
             var used = new HashSet<NodeBuilder>();
             var joints = new List<(NodeBuilder, NMatrix4x4)>(mesh.BoneList.Count);
+            var invalidBinds = 0;
             for (var i = 0; i < mesh.BoneList.Count; i++)
             {
                 var bone = mesh.BoneList[i];
@@ -268,8 +315,13 @@ namespace UnityRift
                     node.Name = UniqueName("joint");
                 }
                 used.Add(node);
-                joints.Add((node, ToNumerics(bone.Matrix)));
+                var bindPose = ToNumerics(bone.Matrix);
+                if (!IsValidInverseBind(bindPose))
+                    invalidBinds++;
+                joints.Add((node, InverseBindMatrix(bindPose, node)));
             }
+            if (invalidBinds > 0)
+                Logger.Debug($"Mesh \"{mesh.Path}\": {invalidBinds} invalid bind pose(s) replaced by the rest pose");
 
             var mb = new MeshBuilder<MaterialBuilder, VertexPositionNormal, VertexTexture1, VertexJoints4>(Safe(mesh.Path));
 
@@ -346,8 +398,19 @@ namespace UnityRift
                     if (track.Rotations.Count > 0)
                     {
                         var c = node.UseRotation(name);
+                        var prev = NQuaternion.Identity;
+                        var first = true;
                         foreach (var kf in track.Rotations)
-                            c.SetPoint(kf.time, ToQuat(Fbx.EulerToQuaternion(kf.value)));
+                        {
+                            var q = ToQuat(FbxRotation.EulerToQuaternion(kf.value));
+                            // q and -q are the same rotation; keep consecutive keys in one hemisphere so engines that
+                            // interpolate component-wise don't spin the long way round between them.
+                            if (!first && NQuaternion.Dot(prev, q) < 0)
+                                q = NQuaternion.Negate(q);
+                            c.SetPoint(kf.time, q);
+                            prev = q;
+                            first = false;
+                        }
                     }
                     if (track.Scalings.Count > 0)
                     {
@@ -370,21 +433,52 @@ namespace UnityRift
             return NVector2.Zero;
         }
 
-        // Return per-vertex normals, computing smooth normals if the source lacks them.
-        private NVector3[] EnsureNormals(ImportedMesh mesh)
+        // Return unit per-vertex normals. glTF requires every NORMAL to be unit length (SharpGLTF refuses to save
+        // otherwise), but Unity meshes - static-batched/combined chunks and LODs especially - carry zero, NaN or
+        // non-unit normals. Source normals are renormalized; unusable ones (and all of them when the source has none)
+        // are replaced by the smooth normal of the adjacent faces, or +Y on degenerate geometry.
+        internal static NVector3[] EnsureNormals(ImportedMesh mesh)
         {
             var count = mesh.VertexList.Count;
             var normals = new NVector3[count];
+            var valid = new bool[count];
+            var invalid = 0;
 
             if (mesh.hasNormal)
             {
                 for (var i = 0; i < count; i++)
                 {
                     var n = mesh.VertexList[i].Normal;
-                    normals[i] = new NVector3(n.X, n.Y, n.Z);
+                    var v = new NVector3(n.X, n.Y, n.Z);
+                    var len2 = v.LengthSquared();
+                    if (len2 > 1e-12f && !float.IsNaN(len2) && !float.IsInfinity(len2))
+                    {
+                        normals[i] = v / (float)Math.Sqrt(len2);
+                        valid[i] = true;
+                    }
+                    else
+                    {
+                        invalid++;
+                    }
                 }
-                return normals;
+                if (invalid == 0)
+                    return normals;
+                Logger.Debug($"Mesh \"{mesh.Path}\": {invalid} of {count} normals were zero or not finite; replaced by face normals");
             }
+
+            var smooth = SmoothFaceNormals(mesh);
+            for (var i = 0; i < count; i++)
+            {
+                if (!valid[i])
+                    normals[i] = smooth[i];
+            }
+            return normals;
+        }
+
+        private static NVector3[] SmoothFaceNormals(ImportedMesh mesh)
+        {
+            var count = mesh.VertexList.Count;
+            var normals = new NVector3[count];
 
             foreach (var sub in mesh.SubmeshList)
             {
@@ -404,9 +498,49 @@ namespace UnityRift
             }
             for (var i = 0; i < count; i++)
             {
-                normals[i] = normals[i].LengthSquared() > 1e-12f ? NVector3.Normalize(normals[i]) : NVector3.UnitY;
+                var len2 = normals[i].LengthSquared();
+                normals[i] = len2 > 1e-12f && !float.IsInfinity(len2) ? normals[i] / (float)Math.Sqrt(len2) : NVector3.UnitY;
             }
             return normals;
+        }
+
+        // glTF needs every inverse bind matrix to be a finite, invertible affine transform, and SharpGLTF refuses the whole
+        // skin otherwise ("Invalid Matrix. Fail: NonZero"). Unity leaves the bind pose of unused bones zeroed. Such a
+        // bone gets the inverse of its rest-pose world transform (what the bind pose would be had it been captured
+        // now), or identity if even that is degenerate (e.g. a bone scaled to 0 to hide a part).
+        internal static NMatrix4x4 InverseBindMatrix(NMatrix4x4 bindPose, NodeBuilder joint)
+        {
+            if (IsValidInverseBind(bindPose))
+                return bindPose;
+            if (joint != null && NMatrix4x4.Invert(RestPoseWorld(joint), out var fromRestPose) && IsValidInverseBind(fromRestPose))
+                return fromRestPose;
+            return NMatrix4x4.Identity;
+        }
+
+        // NodeBuilder.WorldMatrix throws when a local transform in the chain is not invertible (zero scale); compose it
+        // here instead and let the caller judge the result.
+        private static NMatrix4x4 RestPoseWorld(NodeBuilder node)
+        {
+            var world = node.LocalMatrix;
+            for (var parent = node.Parent; parent != null; parent = parent.Parent)
+                world *= parent.LocalMatrix;
+            return world;
+        }
+
+        internal static bool IsValidInverseBind(NMatrix4x4 m)
+        {
+            float[] cells =
+            {
+                m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24,
+                m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44,
+            };
+            if (cells.Any(c => float.IsNaN(c) || float.IsInfinity(c)))
+                return false;
+            const float eps = 1e-4f;
+            if (Math.Abs(m.M14) > eps || Math.Abs(m.M24) > eps || Math.Abs(m.M34) > eps || Math.Abs(m.M44 - 1f) > eps)
+                return false;
+            var det = m.GetDeterminant();
+            return Math.Abs(det) > 1e-12f && NMatrix4x4.Invert(m, out _);
         }
 
         private static NQuaternion ToQuat(Quaternion q) => new NQuaternion(q.X, q.Y, q.Z, q.W);

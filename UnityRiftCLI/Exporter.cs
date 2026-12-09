@@ -26,6 +26,10 @@ namespace UnityRiftCLI
                     fileName = item.m_PathID.ToString();
                     break;
             }
+            if (filenameFormat == FilenameFormat.AssetName)
+            {
+                fileName = ExportNames.BaseName(item, fileName);
+            }
             fullPath = Path.Combine(dir, fileName + extension);
             if (ExportPathHashSet.Add(fullPath))
             {
@@ -36,13 +40,14 @@ namespace UnityRiftCLI
             }
             else if (filenameFormat == FilenameFormat.AssetName)
             {
-                fullPath = Path.Combine(dir, fileName + item.UniqueID + extension);
+                fullPath = Path.Combine(dir, ExportNames.CollisionName(item, FixFileName(item.Text)) + extension);
                 if (CanWrite(fullPath, dir, canOverwrite))
                 {
                     return true;
                 }
             }
-            Logger.Error($"{mode} error. File \"{fullPath.Color(ColorConsole.BrightRed)}\" already exist");
+            Logger.Warning($"{mode}: file \"{fullPath.Color(ColorConsole.BrightYellow)}\" already exists, skipped (use -r to overwrite)");
+            ExportReport.Skipped(item, "file already exists (use -r to overwrite)");
             return false;
         }
 
@@ -143,6 +148,9 @@ namespace UnityRiftCLI
             }
             if (type != null)
             {
+                // The asset's own PathID, so m_FileID/m_PathID references between exported JSON files can be resolved.
+                if (!type.Contains("m_PathID"))
+                    type.Insert(0, "m_PathID", m_MonoBehaviour.m_PathID);
                 var str = JsonConvert.SerializeObject(type, Formatting.Indented);
                 File.WriteAllText(exportFullPath, str);
 
@@ -150,6 +158,18 @@ namespace UnityRiftCLI
                 return true;
             }
             return false;
+        }
+
+        private static bool ExportAnimationClip(AssetItem item, string exportPath)
+        {
+            if (!TryExportFile(exportPath, item, ".json", out var exportFullPath))
+                return false;
+            var m_AnimationClip = (AnimationClip)item.Asset;
+            var clip = AnimationClipJson.Build(m_AnimationClip, item.Container, Studio.ResolveBindingPath);
+            File.WriteAllText(exportFullPath, JsonConvert.SerializeObject(clip, Formatting.Indented));
+
+            Logger.Debug($"{item.TypeString} \"{item.Text}\" exported to \"{exportFullPath}\" ({clip.SpriteCurves.Count} sprite curve(s), {clip.FloatCurves.Count} float curve(s))");
+            return true;
         }
 
         private static bool ExportFont(AssetItem item, string exportPath)
@@ -280,15 +300,38 @@ namespace UnityRiftCLI
         public static bool ExportAnimator(AssetItem item, string exportPath, List<AssetItem> animationList = null)
         {
             var ext = ModelExt();
-            var exportFullPath = Path.Combine(exportPath, ModelFolderPrefix() + "_Animator", item.Text, item.Text + ext);
-            if (File.Exists(exportFullPath))
-            {
-                exportFullPath = Path.Combine(exportPath, item.Text + item.UniqueID, item.Text + ext);
-            }
             var m_Animator = (Animator)item.Asset;
-            var convert = animationList != null
-                ? new ModelConverter(m_Animator, CLIOptions.o_imageFormat.Value, animationList.Select(x => (AnimationClip)x.Asset).ToList())
-                : new ModelConverter(m_Animator, CLIOptions.o_imageFormat.Value);
+            // glTF only writes nodes that carry a mesh, so a mesh-less Animator (2D sprite / UI rig) would come out as an
+            // empty ~160-byte file with its animations dropped: skip those for glTF always, for FBX (which keeps the bare
+            // node tree + animation) only with --skip-empty-animators. Checked before the clips are converted.
+            var isGltf = CLIOptions.o_modelFormat.Value == ModelFormat.Gltf || CLIOptions.o_modelFormat.Value == ModelFormat.Glb;
+            var skipEmpty = isGltf || CLIOptions.f_skipEmptyAnimators.Value;
+            var convert = new ModelConverter(m_Animator, CLIOptions.o_imageFormat.Value, animationList?.Select(x => (AnimationClip)x.Asset).ToList(), skipEmpty);
+            if (skipEmpty && (convert.MeshList == null || convert.MeshList.All(m => m.VertexList == null || m.VertexList.Count == 0)))
+            {
+                var reason = isGltf ? "no mesh (2D/UI animator): glTF output would be empty" : "no renderable mesh (--skip-empty-animators)";
+                Logger.Debug($"Animator \"{item.Text}\": no renderable mesh, skipped");
+                ExportReport.Skipped(item, reason);
+                return false;
+            }
+
+            // A name already used in this run gets the duplicate suffix. This used to test File.Exists, so re-running with
+            // -r moved every animator to a "<name>_#<index>" folder at the output root.
+            var folder = Path.Combine(exportPath, ModelFolderPrefix() + "_Animator");
+            var name = ExportNames.BaseName(item, item.Text);
+            var exportFullPath = Path.Combine(folder, name, name + ext);
+            if (!ExportPathHashSet.Add(exportFullPath))
+            {
+                name = ExportNames.CollisionName(item, item.Text);
+                exportFullPath = Path.Combine(folder, name, item.Text + ext);
+                ExportPathHashSet.Add(exportFullPath);
+            }
+            if (!CLIOptions.f_overwriteExisting.Value && File.Exists(exportFullPath))
+            {
+                Logger.Warning($"Animator: file \"{exportFullPath.Color(ColorConsole.BrightYellow)}\" already exists, skipped (use -r to overwrite)");
+                ExportReport.Skipped(item, "file already exists (use -r to overwrite)");
+                return false;
+            }
             ExportModel(convert, exportFullPath);
             return true;
         }
@@ -455,6 +498,8 @@ namespace UnityRiftCLI
                     return ExportFont(item, exportPath);
                 case ClassIDType.Mesh:
                     return ExportMesh(item, exportPath);
+                case ClassIDType.AnimationClip:
+                    return ExportAnimationClip(item, exportPath);
                 default:
                     return ExportRawFile(item, exportPath);
             }

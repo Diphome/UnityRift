@@ -39,6 +39,13 @@ namespace UnityRift
         private readonly HashSet<string> noexistFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> assetsFileListHash = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// When true, a file that can't be read (NotSupportedException: stripped Unity version, unsupported format...) is
+        /// recorded in <see cref="UnreadableFiles"/> and loading goes on with the next file, instead of stopping there.
+        /// </summary>
+        public bool ContinueOnUnreadableFile;
+        public readonly List<(string Path, string Reason)> UnreadableFiles = new List<(string Path, string Reason)>();
+
         public AssetsManager()
         {
             OptionLoaders.Add(LoadImportOptions);
@@ -94,6 +101,10 @@ namespace UnityRift
                 filteredAssetTypesList.Add(ClassIDType.MeshFilter);
                 filteredAssetTypesList.Add(ClassIDType.MeshRenderer);
                 filteredAssetTypesList.Add(ClassIDType.SkinnedMeshRenderer);
+            }
+            if (classIDTypes.Contains(ClassIDType.AnimationClip))
+            {
+                filteredAssetTypesList.Add(ClassIDType.Sprite); //sprite-swap curves resolve to their sprites
             }
             if (classIDTypes.Contains(ClassIDType.AnimatorController))
             {
@@ -175,7 +186,7 @@ namespace UnityRift
                 {
                     Progress.Report(i + 1, importFiles.Count);
                 }
-                else
+                else if (!ContinueOnUnreadableFile)
                 {
                     break;
                 }
@@ -322,7 +333,7 @@ namespace UnityRift
                 }
                 catch (NotSupportedException e)
                 {
-                    Logger.Error(e.Message);
+                    ReportUnreadable(reader.FullPath, e);
                     reader.Dispose();
                     return false;
                 }
@@ -358,7 +369,7 @@ namespace UnityRift
                 }
                 catch (NotSupportedException e)
                 {
-                    Logger.Error(e.Message);
+                    ReportUnreadable(originalPath ?? reader.FullPath, e);
                     reader.Dispose();
                     return false;
                 }
@@ -421,7 +432,7 @@ namespace UnityRift
             }
             catch (NotSupportedException e)
             {
-                Logger.Error(e.Message);
+                ReportUnreadable(originalPath ?? reader.FullPath, e);
                 return false;
             }
             catch (Exception e)
@@ -659,6 +670,17 @@ namespace UnityRift
             {
                 reader.Dispose();
             }
+        }
+
+        // Each distinct reason is logged as an error once; the same reason for later files only at Debug level.
+        private void ReportUnreadable(string path, NotSupportedException e)
+        {
+            var known = UnreadableFiles.Any(x => x.Reason == e.Message);
+            UnreadableFiles.Add((path, e.Message));
+            if (known && ContinueOnUnreadableFile)
+                Logger.Debug($"Unreadable file \"{path}\": {e.Message}");
+            else
+                Logger.Error(ContinueOnUnreadableFile ? $"Could not load \"{path}\": {e.Message.Trim()} (loading goes on; later files with the same error are only counted)" : e.Message);
         }
 
         private void LoadImportOptions(OptionsFile optionsFile)

@@ -21,6 +21,8 @@ namespace UnityRiftCLI
         public ClassIDType Type;
         public string Text;
         public string UniqueID;
+        // Another asset of the run would get the same file name in the same folder (see ExportNames).
+        public bool SharesName;
         public GameObjectNode Node;
 
         public AssetItem(Object asset)

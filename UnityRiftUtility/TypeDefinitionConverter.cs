@@ -31,6 +31,7 @@ namespace UnityRift
         private readonly SerializedTypeHelper Helper;
         private readonly int Indent;
         private readonly int Depth;
+        private readonly bool IsRoot;
 
         public TypeDefinitionConverter(TypeDefinition typeDef, SerializedTypeHelper helper, int indent, int depth = 0)
         {
@@ -39,11 +40,43 @@ namespace UnityRift
             Helper = helper;
             Indent = indent;
             Depth = depth;
+            IsRoot = true;
+        }
+
+        // Nested serialized type: keep the generic arguments of the field's type (e.g. KeyValuePairGeneric<string, int>),
+        // otherwise its fields are left as bare generic parameters (TKey) that cannot be resolved.
+        private TypeDefinitionConverter(TypeReference typeRef, SerializedTypeHelper helper, int indent, int depth)
+        {
+            TypeDef = typeRef.Resolve();
+            TypeResolver = new TypeResolver(null);
+            if (typeRef is GenericInstanceType genericInstanceType)
+            {
+                TypeResolver.Add(genericInstanceType);
+            }
+            Helper = helper;
+            Indent = indent;
+            Depth = depth;
         }
 
         public List<TypeTreeNode> ConvertToTypeTreeNodes()
         {
             var nodes = new List<TypeTreeNode>();
+            try
+            {
+                ConvertFields(nodes);
+            }
+            catch (Exception ex) when (IsRoot)
+            {
+                // A field we can't describe (unresolvable type, ...) must not lose the whole MonoBehaviour. Fields are
+                // read sequentially, so dropping just that one would misread every field after it: stop there instead
+                // and keep the fields before it (the reader tolerates the unread remainder).
+                Logger.Warning($"{TypeDef.FullName}: {ex.Message}; exporting the {nodes.Count} type-tree node(s) before it only");
+            }
+            return nodes;
+        }
+
+        private void ConvertFields(List<TypeTreeNode> nodes)
+        {
 
             var baseTypes = new Stack<TypeReference>();
             var lastBaseType = TypeDef.BaseType;
@@ -65,6 +98,7 @@ namespace UnityRift
                 {
                     if (!IsHiddenByParentClass(baseTypes, fieldDefinition, TypeDef))
                     {
+                        // AddRange only once the field is fully converted, so a failure leaves no partial field behind.
                         nodes.AddRange(ProcessingFieldRef(ResolveGenericFieldReference(fieldDefinition)));
                     }
                 }
@@ -79,8 +113,6 @@ namespace UnityRift
             {
                 nodes.AddRange(ProcessingFieldRef(field));
             }
-
-            return nodes;
         }
 
         private bool WillUnitySerialize(FieldDefinition fieldDefinition)
@@ -114,10 +146,16 @@ namespace UnityRift
 
         private IEnumerable<FieldDefinition> FilteredFields()
         {
+            // Check the field type as instantiated here (List<T> -> List<string>): the predicates inspect element and
+            // argument types, and a bare generic parameter can't be resolved.
             return TypeDef.Fields.Where(WillUnitySerialize).Where(f =>
-                UnitySerializationLogic.IsSupportedCollection(f.FieldType) ||
-                !f.FieldType.IsGenericInstance ||
-                UnitySerializationLogic.ShouldImplementIDeserializable(f.FieldType.Resolve()));
+            {
+                var fieldType = TypeResolver.Resolve(f.FieldType);
+                return UnitySerializationLogic.IsSupportedCollection(fieldType) ||
+                    !fieldType.IsGenericInstance ||
+                    Helper.SerializesGenericFields ||
+                    UnitySerializationLogic.ShouldImplementIDeserializable(fieldType.Resolve());
+            });
         }
 
         private FieldReference ResolveGenericFieldReference(FieldReference fieldRef)
@@ -327,8 +365,7 @@ namespace UnityRift
             else
             {
                 nodes.Add(new TypeTreeNode(typeRef.Name, name, indent, align));
-                var typeDef = typeRef.Resolve();
-                var typeDefinitionConverter = new TypeDefinitionConverter(typeDef, Helper, indent + 1, Depth + 1);
+                var typeDefinitionConverter = new TypeDefinitionConverter(typeRef, Helper, indent + 1, Depth + 1);
                 nodes.AddRange(typeDefinitionConverter.ConvertToTypeTreeNodes());
             }
 

@@ -25,18 +25,50 @@ namespace UnityRiftCLI
         public static AssemblyLoader assemblyLoader = new AssemblyLoader();
         public static Dictionary<MonoBehaviour, CubismModel> l2dModelDict = new Dictionary<MonoBehaviour, CubismModel>();
         private static Dictionary<UnityRift.Object, string> containers = new Dictionary<UnityRift.Object, string>();
+        private static Dictionary<uint, string> bindingPathTable;
+
+        /// <summary>Name/container filter test: contains (default) or, with --filter-exact, equals (both ignore case).</summary>
+        private static bool FilterMatch(string text, string term)
+        {
+            return CLIOptions.f_filterExact.Value
+                ? string.Equals(text, term, StringComparison.OrdinalIgnoreCase)
+                : text.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string FilterVerb => CLIOptions.f_filterExact.Value ? "that match exactly" : "that contain";
+
+        /// <summary>AnimationClip binding path CRC -> transform path, from every loaded transform (built on first use).</summary>
+        public static string ResolveBindingPath(uint hash)
+        {
+            if (bindingPathTable == null)
+            {
+                var transforms = assetsManager.AssetsFileList.SelectMany(x => x.Objects).OfType<Transform>();
+                bindingPathTable = AnimationClipJson.BuildPathTable(transforms);
+            }
+            return bindingPathTable.TryGetValue(hash, out var path) ? path : null;
+        }
 
         static Studio()
         {
             Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("en-US");
             Progress.Default = new Progress<int>(ShowCurProgressValue);
             Progress.SetInstance(1, new Progress<int>(ShowCurProgressValue));
+        }
+
+        /// <summary>
+        /// Copies the parsed options into the loader. Called once parsing is over (not from the static constructor, which
+        /// runs at the first use of Studio: --assembly-folder used to trigger it mid-parse, so a --unity-version given after
+        /// it was never applied and the first "version stripped" file stopped the whole load).
+        /// </summary>
+        public static void ApplyLoaderOptions()
+        {
             assetsManager.LoadViaTypeTree = !CLIOptions.f_avoidLoadingViaTypetree.Value;
             assetsManager.Options.CustomUnityVersion = CLIOptions.o_unityVersion.Value;
             assetsManager.Options.BundleOptions.CustomBlockInfoCompression = CLIOptions.o_bundleBlockInfoCompression.Value;
             assetsManager.Options.BundleOptions.CustomBlockCompression = CLIOptions.o_bundleBlockCompression.Value;
             assetsManager.Options.BundleOptions.DecompressToDisk = CLIOptions.f_decompressToDisk.Value;
             assetsManager.OptionLoaders.Clear();
+            assetsManager.ContinueOnUnreadableFile = true; // unreadable files are reported in the run summary
             LoadTypeTreeDatabase();
         }
 
@@ -208,6 +240,10 @@ namespace UnityRiftCLI
             }
             inputPathsSnapshot = CLIOptions.inputPathList.ToList();
             assetsManager.LoadFilesAndFolders(out _, CLIOptions.inputPathList);
+            foreach (var (path, reason) in assetsManager.UnreadableFiles)
+                ExportReport.Unreadable(path, reason);
+            if (assetsManager.UnreadableFiles.Count > 0)
+                Logger.Warning($"{assetsManager.UnreadableFiles.Count} input file(s) could not be loaded; their assets are missing from this run");
             if (assetsManager.AssetsFileList.Count == 0)
             {
                 Logger.Warning("No Unity file can be loaded.");
@@ -596,10 +632,10 @@ namespace UnityRiftCLI
                     );
                     break;
                 case FilterBy.Name:
-                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByName.Value.Any(y => x.Text.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0));
+                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByName.Value.Any(y => FilterMatch(x.Text, y)));
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByName.Value)}\"".Color(Ansi.BrightYellow)} in their Names."
+                        $"{FilterVerb} {$"\"{string.Join("\", \"", CLIOptions.o_filterByName.Value)}\"".Color(Ansi.BrightYellow)} in their Names."
                     );
                     break;
                 case FilterBy.Container when regexMode:
@@ -611,17 +647,17 @@ namespace UnityRiftCLI
                     );
                     break;
                 case FilterBy.Container:
-                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByContainer.Value.Any(y => x.Container.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0));
+                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByContainer.Value.Any(y => FilterMatch(x.Container, y)));
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByContainer.Value)}\"".Color(Ansi.BrightYellow)} in their Containers."
+                        $"{FilterVerb} {$"\"{string.Join("\", \"", CLIOptions.o_filterByContainer.Value)}\"".Color(Ansi.BrightYellow)} in their Containers."
                     );
                     break;
                 case FilterBy.PathID:
-                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByPathID.Value.Any(y => x.m_PathID.ToString().IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0));
+                    filteredAssets = parsedAssetsList.FindAll(x => CLIOptions.o_filterByPathID.Value.Any(y => x.m_PathID.ToString() == y.Trim()));
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByPathID.Value)}\"".Color(Ansi.BrightYellow)} in their PathIDs."
+                        $"with PathID {$"\"{string.Join("\", \"", CLIOptions.o_filterByPathID.Value)}\"".Color(Ansi.BrightYellow)}."
                     );
                     break;
                 case FilterBy.NameOrContainer when regexMode:
@@ -634,12 +670,12 @@ namespace UnityRiftCLI
                     break;
                 case FilterBy.NameOrContainer:
                     filteredAssets = parsedAssetsList.FindAll(x =>
-                        CLIOptions.o_filterByText.Value.Any(y => x.Text.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0) ||
-                        CLIOptions.o_filterByText.Value.Any(y => x.Container.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0)
+                        CLIOptions.o_filterByText.Value.Any(y => FilterMatch(x.Text, y)) ||
+                        CLIOptions.o_filterByText.Value.Any(y => FilterMatch(x.Container, y))
                     );
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByText.Value)}\"".Color(Ansi.BrightYellow)} in their Names or Containers."
+                        $"{FilterVerb} {$"\"{string.Join("\", \"", CLIOptions.o_filterByText.Value)}\"".Color(Ansi.BrightYellow)} in their Names or Containers."
                     );
                     break;
                 case FilterBy.NameAndContainer when regexMode:
@@ -654,12 +690,12 @@ namespace UnityRiftCLI
                     break;
                 case FilterBy.NameAndContainer:
                     filteredAssets = parsedAssetsList.FindAll(x =>
-                        CLIOptions.o_filterByName.Value.Any(y => x.Text.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0) &&
-                        CLIOptions.o_filterByContainer.Value.Any(y => x.Container.IndexOf(y, StringComparison.OrdinalIgnoreCase) >= 0)
+                        CLIOptions.o_filterByName.Value.Any(y => FilterMatch(x.Text, y)) &&
+                        CLIOptions.o_filterByContainer.Value.Any(y => FilterMatch(x.Container, y))
                     );
                     Logger.Info(
                         $"Found [{filteredAssets.Count}/{assetsCount}] asset(s) " +
-                        $"that contain {$"\"{string.Join("\", \"", CLIOptions.o_filterByContainer.Value)}\"".Color(Ansi.BrightYellow)} in their Containers " +
+                        $"{FilterVerb} {$"\"{string.Join("\", \"", CLIOptions.o_filterByContainer.Value)}\"".Color(Ansi.BrightYellow)} in their Containers " +
                         $"and {$"\"{string.Join("\", \"", CLIOptions.o_filterByName.Value)}\"".Color(Ansi.BrightYellow)} in their Names."
                     );
                     break;
@@ -798,6 +834,18 @@ namespace UnityRiftCLI
                 }
             });
             
+            // --name-suffix pathid groups are decided over the whole run, before --only-failed narrows it, so a retry
+            // writes the same file names as the full run did.
+            ExportNames.MarkSharedNames(toExportAssetDict.Concat(toParallelExportAssetDict).Select(x => (x.Key, x.Value)));
+            if (!string.IsNullOrEmpty(CLIOptions.o_onlyFailed.Value))
+            {
+                foreach (var key in toExportAssetDict.Keys.Where(a => !ExportReport.IsSelectedForRetry(a)).ToList())
+                    toExportAssetDict.TryRemove(key, out _);
+                foreach (var key in toParallelExportAssetDict.Keys.Where(a => !ExportReport.IsSelectedForRetry(a)).ToList())
+                    toParallelExportAssetDict.TryRemove(key, out _);
+                toExportCount = toExportAssetDict.Count + toParallelExportAssetDict.Count;
+            }
+
             foreach (var toExportAsset in toExportAssetDict)
             {
                 var asset = toExportAsset.Key;
@@ -823,12 +871,17 @@ namespace UnityRiftCLI
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error($"{asset.SourceFile.originalPath ?? asset.SourceFile.fullName}: [{$"{asset.Type}: {asset.Text}".Color(Ansi.BrightRed)}] : Export error\n{ex}");
+                    ExportReport.LogFailure(asset, ex);
                 }
 
                 if (isExported)
                 {
                     exportedCount++;
+                    ExportReport.Exported(asset);
+                }
+                else
+                {
+                    ExportReport.Skipped(asset, "not extractable");
                 }
                 Console.Write($"Exported [{exportedCount}/{toExportCount}]\r");
                 // Drop the on-demand parsed payload so a full export stays flat in memory.
@@ -845,13 +898,18 @@ namespace UnityRiftCLI
                     if (ParallelExporter.ParallelExportConvertFile(asset, exportPath, out var debugLog))
                     {
                         Interlocked.Increment(ref exportedCount);
+                        ExportReport.Exported(asset);
                         Logger.Debug(debugLog);
                         Console.Write($"Exported [{exportedCount}/{toExportCount}]\r");
+                    }
+                    else
+                    {
+                        ExportReport.Skipped(asset, "not extractable");
                     }
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error($"{asset.SourceFile.originalPath ?? asset.SourceFile.fullName}: [{$"{asset.Type}: {asset.Text}".Color(Ansi.BrightRed)}] : Export error\n{ex}");
+                    ExportReport.LogFailure(asset, ex);
                 }
             });
             ParallelExporter.ClearHash();
@@ -929,6 +987,10 @@ namespace UnityRiftCLI
 
         public static void ExportSplitObjects()
         {
+            if (!string.IsNullOrEmpty(CLIOptions.o_onlyFailed.Value))
+            {
+                Logger.Warning("--only-failed is not supported by \"-m splitObjects\" (objects are not individual assets); exporting everything");
+            }
             var savePath = CLIOptions.o_outputFolder.Value;
             var filterList = CLIOptions.o_filterByName.Value;
             var isFiltered = CLIOptions.filterBy == FilterBy.Name;
@@ -953,7 +1015,7 @@ namespace UnityRiftCLI
                     }
                     else if (isFiltered)
                     {
-                        if (!filterList.Any(str => j.Text.IndexOf(str, StringComparison.OrdinalIgnoreCase) >= 0))
+                        if (!filterList.Any(str => FilterMatch(j.Text, str)))
                             continue;
                     }
                     var gameObjects = new List<GameObject>();
@@ -974,7 +1036,7 @@ namespace UnityRiftCLI
             {
                 log += regexMode
                     ? $"which names match {regex.ToString().Color(Ansi.BrightYellow)} regexp"
-                    : $"that contain {$"\"{string.Join("\", \"", filterList)}\"".Color(Ansi.BrightYellow)} in their names";
+                    : $"{FilterVerb} {$"\"{string.Join("\", \"", filterList)}\"".Color(Ansi.BrightYellow)} in their names";
             }
             Logger.Info(log);
             if (exportableCount > 0)
@@ -1003,15 +1065,17 @@ namespace UnityRiftCLI
                     //导出FBX
                     Logger.Info($"Exporting {filename}.fbx");
                     Progress.Report(k, exportableCount);
+                    var reportItem = new AssetItem(gameObject) { Text = gameObject.m_Name };
                     try
                     {
                         ExportGameObject(gameObject, targetPath);
                         Logger.Debug($"{gameObject.type} \"{filename}\" saved to \"{targetPath}\"");
                         exportedCount++;
+                        ExportReport.Exported(reportItem);
                     }
                     catch (Exception ex)
                     {
-                        Logger.Error($"Export GameObject:{gameObject.m_Name} error", ex);
+                        ExportReport.LogFailure(reportItem, ex);
                     }
                     k++;
                 }
@@ -1059,6 +1123,12 @@ namespace UnityRiftCLI
                 FilterAssets();
             }
 
+            ExportNames.MarkSharedNames(parsedAssetsList.Select(a => (a, "")));
+            if (!string.IsNullOrEmpty(CLIOptions.o_onlyFailed.Value))
+            {
+                parsedAssetsList = parsedAssetsList.Where(ExportReport.IsSelectedForRetry).ToList();
+            }
+
             var savePath = CLIOptions.o_outputFolder.Value;
             var toExportCount = parsedAssetsList.Count;
             var exportedCount = 0;
@@ -1074,11 +1144,16 @@ namespace UnityRiftCLI
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error($"{asset.SourceFile.originalPath ?? asset.SourceFile.fullName}: [{$"{asset.Type}: {asset.Text}".Color(Ansi.BrightRed)}] : Export error\n{ex}");
+                    ExportReport.LogFailure(asset, ex);
                 }
                 if (isExported)
                 {
                     exportedCount++;
+                    ExportReport.Exported(asset);
+                }
+                else
+                {
+                    ExportReport.Skipped(asset, "not extractable");
                 }
             }
             var status = exportedCount > 0

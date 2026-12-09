@@ -67,6 +67,7 @@ namespace UnityRiftCLI
                 Progress.Reset();
                 var result = DotNetExporter.ExportAssemblyFiles(modules.Select(p => p.Value), dir, (cur, total) => Progress.Report(cur, total), Logger.Warning);
                 Logger.Info($"Copied {result.Files} assembly file(s) to \"{dir.Color(Ansi.BrightCyan)}\"" + (result.Failed > 0 ? $" ({result.Failed} failed)" : ""));
+                ExportReport.Files("dll", result.Files, result.Failed);
             }
         }
 
@@ -82,6 +83,7 @@ namespace UnityRiftCLI
                 onlyTypes == null ? (Func<TypeDefinition, bool>)null : onlyTypes.Contains,
                 (cur, total) => Progress.Report(cur, total), Logger.Warning);
             Logger.Info($"Wrote {result.Types} .cs stub file(s) to \"{dir.Color(Ansi.BrightCyan)}\"" + (result.Failed > 0 ? $" ({result.Failed} failed)" : ""));
+            ExportReport.Files("cs", result.Files, result.Failed);
         }
 
         private static string il2cppFolder;

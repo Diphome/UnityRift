@@ -16,7 +16,7 @@ namespace UnityRift
     //
     // Coordinate convention matches the FBX/glTF exporters: the IR is right-handed with
     // X negated, rotations are stored as FBX-convention Euler degrees (converted to
-    // quaternions via Fbx.EulerToQuaternion), and matrices are row-vector (v * M), the
+    // quaternions via FbxRotation.EulerToQuaternion), and matrices are row-vector (v * M), the
     // same as System.Numerics.
     public sealed class AnimationPlayer
     {
@@ -95,7 +95,7 @@ namespace UnityRift
                 Path = frame.Path,
                 Parent = parent,
                 DefaultT = new NVector3(frame.LocalPosition.X, frame.LocalPosition.Y, frame.LocalPosition.Z),
-                DefaultR = ToQuat(Fbx.EulerToQuaternion(frame.LocalRotation)),
+                DefaultR = ToQuat(FbxRotation.EulerToQuaternion(frame.LocalRotation)),
                 DefaultS = new NVector3(frame.LocalScale.X, frame.LocalScale.Y, frame.LocalScale.Z),
             };
             int index = _bones.Count;
@@ -335,21 +335,21 @@ namespace UnityRift
         private static NQuaternion SampleRot(List<ImportedKeyframe<Vector3>> keys, float time)
         {
             if (keys.Count == 1 || time <= keys[0].time)
-                return ToQuat(Fbx.EulerToQuaternion(keys[0].value));
+                return ToQuat(FbxRotation.EulerToQuaternion(keys[0].value));
             if (time >= keys[keys.Count - 1].time)
-                return ToQuat(Fbx.EulerToQuaternion(keys[keys.Count - 1].value));
+                return ToQuat(FbxRotation.EulerToQuaternion(keys[keys.Count - 1].value));
             for (var i = 1; i < keys.Count; i++)
             {
                 if (time <= keys[i].time)
                 {
                     var t0 = keys[i - 1].time; var t1 = keys[i].time;
                     var f = t1 > t0 ? (time - t0) / (t1 - t0) : 0f;
-                    var q0 = ToQuat(Fbx.EulerToQuaternion(keys[i - 1].value));
-                    var q1 = ToQuat(Fbx.EulerToQuaternion(keys[i].value));
+                    var q0 = ToQuat(FbxRotation.EulerToQuaternion(keys[i - 1].value));
+                    var q1 = ToQuat(FbxRotation.EulerToQuaternion(keys[i].value));
                     return NQuaternion.Slerp(q0, q1, f);
                 }
             }
-            return ToQuat(Fbx.EulerToQuaternion(keys[keys.Count - 1].value));
+            return ToQuat(FbxRotation.EulerToQuaternion(keys[keys.Count - 1].value));
         }
 
         // ----------------------------------------------------------- conversions

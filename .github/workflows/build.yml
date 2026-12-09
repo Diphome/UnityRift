@@ -51,6 +51,9 @@ jobs:
       - name: Publish CLI (portable, .Net8)
         run: msbuild /t:UnityRiftCLI:publish /p:Configuration=Release /p:TargetFramework=net8.0 /p:SelfContained=false /verbosity:minimal
 
+      - name: Run tests
+        run: dotnet test UnityRift.Tests/UnityRift.Tests.csproj -c Release --verbosity minimal
+
       - name: Upload .Net472 Artifact
         uses: actions/upload-artifact@v4
         with:
